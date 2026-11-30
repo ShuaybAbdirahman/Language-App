@@ -1,0 +1,441 @@
+{
+  "entities": {
+    "StudentProfile": {
+      "title": "StudentProfile",
+      "description": "University student profile, learning metrics, preferences, and membership status.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 200 },
+        "targetLanguage": { "type": "string", "enum": ["english", "arabic"] },
+        "explanationLanguage": { "type": "string", "enum": ["somali", "english"] },
+        "goals": { "type": "array" },
+        "englishLevel": { "type": "string", "enum": ["A1", "A2", "B1", "B2", "C1", "C2"] },
+        "arabicLevel": { "type": "string", "enum": ["A1", "A2", "B1", "B2", "C1", "C2"] },
+        "streakDays": { "type": "integer" },
+        "totalStudyMinutes": { "type": "integer" },
+        "lessonsCompletedCount": { "type": "integer" },
+        "vocabularyLearnedCount": { "type": "integer" },
+        "averageTestScore": { "type": "number" },
+        "weeklyMinutes": { "type": "array" },
+        "placementCompleted": { "type": "boolean" },
+        "theme": { "type": "string", "enum": ["dark", "light"] },
+        "subscriptionTier": { "type": "string", "enum": ["free", "pro"] },
+        "subscriptionPlan": { "type": "string", "enum": ["free", "monthly", "annual", "lifetime"] },
+        "subscriptionStatus": { "type": "string", "enum": ["active", "canceled", "expired", "refunded"] },
+        "xpPoints": { "type": "integer" },
+        "badges": { "type": "array" },
+        "blockedUserIds": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "fullName",
+        "email",
+        "targetLanguage",
+        "explanationLanguage",
+        "goals",
+        "englishLevel",
+        "arabicLevel",
+        "streakDays",
+        "totalStudyMinutes",
+        "lessonsCompletedCount",
+        "vocabularyLearnedCount",
+        "averageTestScore",
+        "weeklyMinutes",
+        "placementCompleted",
+        "theme",
+        "subscriptionTier",
+        "subscriptionPlan",
+        "subscriptionStatus",
+        "xpPoints",
+        "badges",
+        "blockedUserIds",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LessonProgress": {
+      "title": "LessonProgress",
+      "description": "Progress, scores, and offline status for a structured lesson.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lessonId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "language": { "type": "string", "enum": ["english", "arabic"] },
+        "cefrLevel": { "type": "string", "enum": ["A1", "A2", "B1", "B2", "C1", "C2"] },
+        "completed": { "type": "boolean" },
+        "quizScore": { "type": "number" },
+        "writingScore": { "type": "number" },
+        "writingSubmission": { "type": "string", "maxLength": 3000 },
+        "aiFeedback": { "type": "string", "maxLength": 2000 },
+        "offlineSaved": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "lessonId",
+        "language",
+        "cefrLevel",
+        "completed",
+        "quizScore",
+        "writingScore",
+        "writingSubmission",
+        "aiFeedback",
+        "offlineSaved",
+        "updatedAt"
+      ]
+    },
+    "VocabProgress": {
+      "title": "VocabProgress",
+      "description": "Vocabulary mastery record for a learned word.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "wordId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "language": { "type": "string", "enum": ["english", "arabic"] },
+        "mastery": { "type": "integer" },
+        "reviewCount": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "wordId", "language", "mastery", "reviewCount", "updatedAt"]
+    },
+    "ConversationSession": {
+      "title": "ConversationSession",
+      "description": "One-to-one AI conversation practice session.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "language": { "type": "string", "enum": ["english", "arabic"] },
+        "scenario": { "type": "string", "maxLength": 80 },
+        "cefrLevel": { "type": "string", "enum": ["A1", "A2", "B1", "B2", "C1", "C2"] },
+        "explanationLanguage": { "type": "string", "enum": ["somali", "english"] },
+        "title": { "type": "string", "maxLength": 140 },
+        "messageCount": { "type": "integer" },
+        "lastMessagePreview": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "sessionId",
+        "language",
+        "scenario",
+        "cefrLevel",
+        "explanationLanguage",
+        "title",
+        "messageCount",
+        "lastMessagePreview",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ConversationMessage": {
+      "title": "ConversationMessage",
+      "description": "Single message inside an AI conversation session.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "content": { "type": "string", "maxLength": 4000 },
+        "correction": { "type": "string", "maxLength": 1500 },
+        "somaliExplanation": { "type": "string", "maxLength": 1500 },
+        "naturalExpression": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "role", "content", "correction", "somaliExplanation", "naturalExpression", "createdAt"]
+    },
+    "AssessmentReport": {
+      "title": "AssessmentReport",
+      "description": "Adaptive placement test CEFR report.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "language": { "type": "string", "enum": ["english", "arabic"] },
+        "calculatedLevel": { "type": "string", "enum": ["A1", "A2", "B1", "B2", "C1", "C2"] },
+        "overallScore": { "type": "number" },
+        "grammarScore": { "type": "number" },
+        "vocabularyScore": { "type": "number" },
+        "readingScore": { "type": "number" },
+        "listeningScore": { "type": "number" },
+        "sentenceScore": { "type": "number" },
+        "communicationScore": { "type": "number" },
+        "weakAreas": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "language",
+        "calculatedLevel",
+        "overallScore",
+        "grammarScore",
+        "vocabularyScore",
+        "readingScore",
+        "listeningScore",
+        "sentenceScore",
+        "communicationScore",
+        "weakAreas",
+        "createdAt"
+      ]
+    },
+    "LearningCalendarEvent": {
+      "title": "LearningCalendarEvent",
+      "description": "Personal study calendar target, lesson, or scheduled exam.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 140 },
+        "category": { "type": "string", "enum": ["lesson", "exam", "room", "custom"] },
+        "language": { "type": "string", "enum": ["english", "arabic"] },
+        "scheduledDate": { "type": "string", "maxLength": 20 },
+        "scheduledTime": { "type": "string", "maxLength": 10 },
+        "completed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "eventId", "title", "category", "language", "scheduledDate", "scheduledTime", "completed", "createdAt", "updatedAt"]
+    },
+    "CertificateRecord": {
+      "title": "CertificateRecord",
+      "description": "Verifiable non-accredited LinguaMaster digital certificate issued on CEFR exam pass.",
+      "type": "object",
+      "properties": {
+        "certId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "language": { "type": "string", "enum": ["english", "arabic"] },
+        "cefrLevel": { "type": "string", "enum": ["A1", "A2", "B1", "B2", "C1", "C2"] },
+        "finalScore": { "type": "number" },
+        "issuer": { "type": "string", "maxLength": 100 },
+        "accredited": { "type": "boolean" },
+        "revoked": { "type": "boolean" },
+        "issuedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["certId", "userId", "studentName", "language", "cefrLevel", "finalScore", "issuer", "accredited", "revoked", "issuedAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Publicly readable, PII-free gamification leaderboard record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "englishLevel": { "type": "string", "enum": ["A1", "A2", "B1", "B2", "C1", "C2"] },
+        "arabicLevel": { "type": "string", "enum": ["A1", "A2", "B1", "B2", "C1", "C2"] },
+        "xpPoints": { "type": "integer" },
+        "streakDays": { "type": "integer" },
+        "badgesCount": { "type": "integer" },
+        "flagged": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "englishLevel", "arabicLevel", "xpPoints", "streakDays", "badgesCount", "flagged", "updatedAt"]
+    },
+    "CommunityPost": {
+      "title": "CommunityPost",
+      "description": "Student community discussion post or daily challenge entry (PII-free).",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "maxLength": 120 },
+        "authorLevel": { "type": "string", "enum": ["A1", "A2", "B1", "B2", "C1", "C2"] },
+        "category": { "type": "string", "enum": ["english", "arabic", "writing_challenge", "vocab_competition", "qa", "announcement"] },
+        "language": { "type": "string", "enum": ["english", "arabic"] },
+        "title": { "type": "string", "maxLength": 160 },
+        "body": { "type": "string", "maxLength": 3000 },
+        "likesCount": { "type": "integer" },
+        "hiddenByModerator": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["postId", "authorId", "authorName", "authorLevel", "category", "language", "title", "body", "likesCount", "hiddenByModerator", "createdAt", "updatedAt"]
+    },
+    "CommunityReply": {
+      "title": "CommunityReply",
+      "description": "Reply to a community post.",
+      "type": "object",
+      "properties": {
+        "replyId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "postId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "maxLength": 120 },
+        "body": { "type": "string", "maxLength": 1500 },
+        "hiddenByModerator": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["replyId", "postId", "authorId", "authorName", "body", "hiddenByModerator", "createdAt"]
+    },
+    "LanguageRoom": {
+      "title": "LanguageRoom",
+      "description": "Live conversation room metadata and scheduled session details.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 120 },
+        "language": { "type": "string", "enum": ["english", "arabic"] },
+        "levelTier": { "type": "string", "enum": ["beginner", "intermediate", "advanced"] },
+        "proOnly": { "type": "boolean" },
+        "topic": { "type": "string", "maxLength": 240 },
+        "hostId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "hostName": { "type": "string", "maxLength": 120 },
+        "scheduledFor": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["live", "scheduled", "closed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "title", "language", "levelTier", "proOnly", "topic", "hostId", "hostName", "scheduledFor", "status", "createdAt", "updatedAt"]
+    },
+    "SafetyReport": {
+      "title": "SafetyReport",
+      "description": "Abuse or inappropriate content report submitted by a student.",
+      "type": "object",
+      "properties": {
+        "reportId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reporterId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetType": { "type": "string", "enum": ["post", "reply", "room_message", "user"] },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "targetUserId": { "type": "string", "maxLength": 128 },
+        "reason": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["open", "resolved", "dismissed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reportId", "reporterId", "targetType", "targetId", "targetUserId", "reason", "status", "createdAt"]
+    },
+    "PlatformAnnouncement": {
+      "title": "PlatformAnnouncement",
+      "description": "Official teacher/admin platform announcement.",
+      "type": "object",
+      "properties": {
+        "announcementId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 140 },
+        "body": { "type": "string", "maxLength": 1500 },
+        "category": { "type": "string", "enum": ["course", "exam", "community", "billing"] },
+        "active": { "type": "boolean" },
+        "authorEmail": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["announcementId", "title", "body", "category", "active", "authorEmail", "createdAt"]
+    },
+    "PlatformPricingConfig": {
+      "title": "PlatformPricingConfig",
+      "description": "Admin-configurable Pro subscription prices and fair-use quotas.",
+      "type": "object",
+      "properties": {
+        "configId": { "type": "string", "maxLength": 64 },
+        "monthlyPriceUsd": { "type": "number" },
+        "annualPriceUsd": { "type": "number" },
+        "lifetimePriceUsd": { "type": "number" },
+        "freeDailyAiLimit": { "type": "integer" },
+        "proDailyAiLimit": { "type": "integer" },
+        "updatedBy": { "type": "string", "maxLength": 200 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["configId", "monthlyPriceUsd", "annualPriceUsd", "lifetimePriceUsd", "freeDailyAiLimit", "proDailyAiLimit", "updatedBy", "updatedAt"]
+    },
+    "CatalogLesson": {
+      "title": "CatalogLesson",
+      "description": "Admin-managed online course lesson update.",
+      "type": "object",
+      "properties": {
+        "lessonId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "language": { "type": "string", "enum": ["english", "arabic"] },
+        "cefrLevel": { "type": "string", "enum": ["A1", "A2", "B1", "B2", "C1", "C2"] },
+        "title": { "type": "string", "maxLength": 160 },
+        "subtitle": { "type": "string", "maxLength": 300 },
+        "grammarTopic": { "type": "string", "maxLength": 160 },
+        "grammarSummary": { "type": "string", "maxLength": 1200 },
+        "somaliExplanation": { "type": "string", "maxLength": 1200 },
+        "active": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["lessonId", "language", "cefrLevel", "title", "subtitle", "grammarTopic", "grammarSummary", "somaliExplanation", "active", "updatedAt"]
+    },
+    "AdminRoleRecord": {
+      "title": "AdminRoleRecord",
+      "description": "Role-based access control record for authorized administrators.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "role": { "type": "string", "enum": ["super_admin", "content_editor", "moderator", "finance_admin"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "active", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/StudentProfile" },
+      "description": "Private student profile containing PII and learning dashboard summary."
+    },
+    "/users/{userId}/lessonProgress/{lessonId}": {
+      "schema": { "$ref": "#/entities/LessonProgress" },
+      "description": "Per-lesson completion, quiz/writing scores, and offline status."
+    },
+    "/users/{userId}/vocabProgress/{wordId}": {
+      "schema": { "$ref": "#/entities/VocabProgress" },
+      "description": "Per-word mastery and spaced review count."
+    },
+    "/users/{userId}/conversations/{sessionId}": {
+      "schema": { "$ref": "#/entities/ConversationSession" },
+      "description": "AI conversation partner session metadata."
+    },
+    "/users/{userId}/conversations/{sessionId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ConversationMessage" },
+      "description": "Messages inside an AI conversation session."
+    },
+    "/users/{userId}/assessments/{assessmentId}": {
+      "schema": { "$ref": "#/entities/AssessmentReport" },
+      "description": "Adaptive placement test CEFR breakdown reports."
+    },
+    "/users/{userId}/calendarEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/LearningCalendarEvent" },
+      "description": "Student personal learning calendar events and daily targets."
+    },
+    "/certificates/{certId}": {
+      "schema": { "$ref": "#/entities/CertificateRecord" },
+      "description": "Verifiable non-accredited digital CEFR certificates."
+    },
+    "/leaderboardProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Public gamification leaderboard entries without PII."
+    },
+    "/communityPosts/{postId}": {
+      "schema": { "$ref": "#/entities/CommunityPost" },
+      "description": "Public student forum discussions and challenge submissions."
+    },
+    "/communityPosts/{postId}/replies/{replyId}": {
+      "schema": { "$ref": "#/entities/CommunityReply" },
+      "description": "Replies under a community forum post."
+    },
+    "/languageRooms/{roomId}": {
+      "schema": { "$ref": "#/entities/LanguageRoom" },
+      "description": "Live multi-user English and Arabic conversation rooms."
+    },
+    "/safetyReports/{reportId}": {
+      "schema": { "$ref": "#/entities/SafetyReport" },
+      "description": "Moderation and abuse reports."
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/PlatformAnnouncement" },
+      "description": "Admin and teacher announcements."
+    },
+    "/platformConfig/{configId}": {
+      "schema": { "$ref": "#/entities/PlatformPricingConfig" },
+      "description": "Admin-configurable subscription prices and quota settings."
+    },
+    "/catalogLessons/{lessonId}": {
+      "schema": { "$ref": "#/entities/CatalogLesson" },
+      "description": "Admin-managed online curriculum lessons."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRoleRecord" },
+      "description": "Authorized platform administrator roles."
+    }
+  }
+}

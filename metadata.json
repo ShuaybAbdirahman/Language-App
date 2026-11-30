@@ -1,0 +1,6 @@
+{
+  "name": "LinguaMaster",
+  "description": "University-grade English and Arabic language learning platform with adaptive CEFR placement, AI conversation partner, Somali explanations, and structured academies.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

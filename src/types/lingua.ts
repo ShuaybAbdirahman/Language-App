@@ -1,0 +1,513 @@
+export type CefrLevel = 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2';
+
+export type TargetLanguage = 'english' | 'arabic';
+
+export type ExplanationLanguage = 'somali' | 'english';
+
+export type ThemeMode = 'dark' | 'light';
+
+export type SubscriptionTier = 'free' | 'pro';
+
+export type SubscriptionPlan = 'free' | 'monthly' | 'annual' | 'lifetime';
+
+export type SubscriptionStatus = 'active' | 'canceled' | 'expired' | 'refunded';
+
+export type PaymentProvider =
+  | 'apple_iap'
+  | 'google_play'
+  | 'revenuecat'
+  | 'stripe'
+  | 'waafipay_somali'
+  | 'admin_grant';
+
+export type AdminRole = 'super_admin' | 'content_editor' | 'moderator' | 'finance_admin';
+
+export type PlacementSkill =
+  | 'grammar'
+  | 'vocabulary'
+  | 'reading'
+  | 'sentence'
+  | 'listening'
+  | 'communication';
+
+export interface NotificationPreferences {
+  dailyLessonReminder: boolean;
+  vocabularyChallenge: boolean;
+  examAlerts: boolean;
+  weeklyProgressReport: boolean;
+  streakWarning: boolean;
+}
+
+export interface StudentProfile {
+  uid: string;
+  fullName: string;
+  email: string;
+  targetLanguage: TargetLanguage;
+  explanationLanguage: ExplanationLanguage;
+  goals: string[];
+  englishLevel: CefrLevel;
+  arabicLevel: CefrLevel;
+  streakDays: number;
+  totalStudyMinutes: number;
+  lessonsCompletedCount: number;
+  vocabularyLearnedCount: number;
+  averageTestScore: number;
+  weeklyMinutes: number[];
+  placementCompleted: boolean;
+  theme: ThemeMode;
+  subscriptionTier: SubscriptionTier;
+  subscriptionPlan: SubscriptionPlan;
+  subscriptionStatus: SubscriptionStatus;
+  xpPoints: number;
+  badges: string[];
+  blockedUserIds: string[];
+  notificationPrefs?: NotificationPreferences;
+}
+
+export interface PlacementQuestion {
+  id: string;
+  language: TargetLanguage;
+  skill: PlacementSkill;
+  level: CefrLevel;
+  difficulty: number; // 1 (A1) to 6 (C2)
+  prompt: string;
+  passage?: string;
+  audioScript?: string;
+  options: string[];
+  correctIndex: number;
+  explanationSomali: string;
+  explanationEnglish: string;
+}
+
+export interface PlacementAnswer {
+  questionId: string;
+  selectedIndex: number;
+}
+
+export interface AssessmentReport {
+  id: string;
+  language: TargetLanguage;
+  calculatedLevel: CefrLevel;
+  overallScore: number;
+  grammarScore: number;
+  vocabularyScore: number;
+  readingScore: number;
+  listeningScore: number;
+  sentenceScore: number;
+  communicationScore: number;
+  weakAreas: string[];
+  recommendationText: string;
+  createdAtIso: string;
+}
+
+export interface VocabItem {
+  id: string;
+  language: TargetLanguage;
+  cefrLevel: CefrLevel;
+  lessonId: string;
+  word: string;
+  partOfSpeech: string;
+  phoneticOrTashkeel: string;
+  somaliMeaning: string;
+  exampleSentence: string;
+  somaliTranslation: string;
+  audioText: string;
+}
+
+export interface VerbOrRootEntry {
+  baseOrRoot: string;
+  form2OrPattern: string;
+  form3OrExample: string;
+  somaliMeaning: string;
+}
+
+export interface QuizQuestion {
+  id: string;
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanationSomali: string;
+  explanationEnglish: string;
+}
+
+export interface LessonModule {
+  id: string;
+  language: TargetLanguage;
+  cefrLevel: CefrLevel;
+  stageOrder: number;
+  proOnly?: boolean;
+  title: string;
+  subtitle: string;
+  durationMinutes: number;
+  grammarTopic: string;
+  grammarSummary: string;
+  grammarFormula: string;
+  grammarExplanationSomali: string;
+  grammarExamples: { target: string; somali: string }[];
+  vocabulary: VocabItem[];
+  verbOrMorphologyTitle: string;
+  verbOrMorphologyEntries: VerbOrRootEntry[];
+  readingTitle: string;
+  readingPassage: string;
+  readingQuestion: QuizQuestion;
+  listeningPromptTitle: string;
+  listeningAudioScript: string;
+  listeningQuestion: QuizQuestion;
+  writingPrompt: string;
+  writingRubricHint: string;
+  speakingChallengePrompt: string;
+  speakingSampleAnswer: string;
+  examQuestions: QuizQuestion[];
+}
+
+export interface LessonProgressRecord {
+  lessonId: string;
+  language: TargetLanguage;
+  cefrLevel: CefrLevel;
+  completed: boolean;
+  quizScore: number;
+  writingScore: number;
+  writingSubmission: string;
+  aiFeedback: string;
+  offlineSaved: boolean;
+  updatedAtIso: string;
+}
+
+export interface VocabProgressRecord {
+  wordId: string;
+  language: TargetLanguage;
+  mastery: number;
+  reviewCount: number;
+  updatedAtIso: string;
+}
+
+export type ConversationScenarioId =
+  | 'everyday'
+  | 'university'
+  | 'job_interview'
+  | 'academic_debate'
+  | 'travel';
+
+export interface ConversationMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  correction: string;
+  somaliExplanation: string;
+  naturalExpression: string;
+  vocabRecommendations?: string[];
+  pronunciationFeedback?: string;
+  fluencyScore?: number;
+  conversationScore?: number;
+  createdAtIso: string;
+}
+
+export interface ConversationSession {
+  sessionId: string;
+  language: TargetLanguage;
+  scenario: ConversationScenarioId;
+  cefrLevel: CefrLevel;
+  explanationLanguage: ExplanationLanguage;
+  title: string;
+  messageCount: number;
+  lastMessagePreview: string;
+  updatedAtIso: string;
+  messages: ConversationMessage[];
+}
+
+export interface AiTutorRecommendation {
+  nextLesson: LessonModule | null;
+  weakestSkill: string;
+  headline: string;
+  guidance: string;
+  somaliGuidance: string;
+  unlearnedVocabCount: number;
+}
+
+export interface PlatformPricingConfig {
+  configId: string;
+  monthlyPriceUsd: number;
+  annualPriceUsd: number;
+  lifetimePriceUsd: number;
+  freeDailyAiLimit: number;
+  proDailyAiLimit: number;
+  updatedBy: string;
+  updatedAtIso: string;
+}
+
+export interface ProviderAvailability {
+  apple_iap: boolean;
+  google_play: boolean;
+  revenuecat: boolean;
+  stripe: boolean;
+  waafipay_somali: boolean;
+}
+
+export interface TransactionRecord {
+  id: string;
+  userId: string;
+  userEmail: string;
+  userName: string;
+  plan: SubscriptionPlan;
+  provider: PaymentProvider;
+  amountUsd: number;
+  status: 'succeeded' | 'failed' | 'refunded' | 'canceled';
+  externalRef: string;
+  createdAtIso: string;
+  updatedAtIso: string;
+}
+
+export interface AiUsageLogEntry {
+  id: string;
+  userId: string;
+  endpoint: string;
+  tier: SubscriptionTier;
+  estimatedTokens: number;
+  estimatedCostUsd: number;
+  createdAtIso: string;
+}
+
+export interface LanguageRoom {
+  roomId: string;
+  title: string;
+  language: TargetLanguage;
+  levelTier: 'beginner' | 'intermediate' | 'advanced';
+  proOnly: boolean;
+  topic: string;
+  hostId: string;
+  hostName: string;
+  scheduledFor: string;
+  status: 'live' | 'scheduled' | 'closed';
+  createdAtIso: string;
+  updatedAtIso: string;
+  activeParticipantsCount?: number;
+}
+
+export interface RoomChatMessage {
+  id: string;
+  roomId: string;
+  senderId: string;
+  senderName: string;
+  senderLevel: CefrLevel;
+  text: string;
+  isVoiceTranscript?: boolean;
+  createdAtIso: string;
+}
+
+export type ExamCategory =
+  | 'placement'
+  | 'weekly'
+  | 'monthly'
+  | 'grammar'
+  | 'vocabulary'
+  | 'reading'
+  | 'listening'
+  | 'writing'
+  | 'speaking'
+  | 'final_mastery';
+
+export interface PlatformExamDefinition {
+  id: string;
+  title: string;
+  somaliTitle: string;
+  category: ExamCategory;
+  language: TargetLanguage;
+  cefrLevel: CefrLevel;
+  proOnly: boolean;
+  durationMinutes: number;
+  passingScore: number;
+  questions: QuizQuestion[];
+  listeningScript?: string;
+  writingPrompt?: string;
+  speakingPrompt?: string;
+}
+
+export interface CertificateRecord {
+  certId: string;
+  userId: string;
+  studentName: string;
+  language: TargetLanguage;
+  cefrLevel: CefrLevel;
+  finalScore: number;
+  issuer: string;
+  accredited: boolean;
+  revoked: boolean;
+  issuedAtIso: string;
+}
+
+export interface LeaderboardEntry {
+  uid: string;
+  displayName: string;
+  englishLevel: CefrLevel;
+  arabicLevel: CefrLevel;
+  xpPoints: number;
+  streakDays: number;
+  badgesCount: number;
+  flagged: boolean;
+  updatedAtIso: string;
+}
+
+export type CommunityCategory =
+  | 'english'
+  | 'arabic'
+  | 'writing_challenge'
+  | 'vocab_competition'
+  | 'qa'
+  | 'announcement';
+
+export interface CommunityPost {
+  postId: string;
+  authorId: string;
+  authorName: string;
+  authorLevel: CefrLevel;
+  category: CommunityCategory;
+  language: TargetLanguage;
+  title: string;
+  body: string;
+  likesCount: number;
+  hiddenByModerator: boolean;
+  createdAtIso: string;
+  updatedAtIso: string;
+}
+
+export interface CommunityReply {
+  replyId: string;
+  postId: string;
+  authorId: string;
+  authorName: string;
+  body: string;
+  hiddenByModerator: boolean;
+  createdAtIso: string;
+}
+
+export interface SafetyReport {
+  reportId: string;
+  reporterId: string;
+  targetType: 'post' | 'reply' | 'room_message' | 'user';
+  targetId: string;
+  targetUserId: string;
+  reason: string;
+  status: 'open' | 'resolved' | 'dismissed';
+  createdAtIso: string;
+}
+
+export interface PlatformAnnouncement {
+  announcementId: string;
+  title: string;
+  body: string;
+  category: 'course' | 'exam' | 'community' | 'billing';
+  active: boolean;
+  authorEmail: string;
+  createdAtIso: string;
+}
+
+export interface LearningCalendarEvent {
+  eventId: string;
+  title: string;
+  category: 'lesson' | 'exam' | 'room' | 'custom';
+  language: TargetLanguage;
+  scheduledDate: string;
+  scheduledTime: string;
+  completed: boolean;
+  createdAtIso: string;
+  updatedAtIso: string;
+}
+
+export interface DictionaryEntry {
+  id: string;
+  language: TargetLanguage;
+  word: string;
+  partOfSpeech: string;
+  phoneticOrTashkeel: string;
+  somaliMeaning: string;
+  englishOrArabicGloss: string;
+  exampleSentence: string;
+  somaliTranslation: string;
+  cefrLevel: CefrLevel;
+}
+
+export interface AcademicTopic {
+  id: string;
+  title: string;
+  somaliTitle: string;
+  category: 'research_writing' | 'presentations' | 'citations' | 'formal_communication';
+  proOnly: boolean;
+  summary: string;
+  somaliGuide: string;
+  keyPhrases: { phrase: string; somaliUsage: string }[];
+  sampleParagraph: string;
+}
+
+export interface ListeningTrack {
+  id: string;
+  title: string;
+  language: TargetLanguage;
+  cefrLevel: CefrLevel;
+  proOnly: boolean;
+  durationLabel: string;
+  transcript: string;
+  somaliSummary: string;
+  questions: QuizQuestion[];
+}
+
+export interface BadgeDefinition {
+  id: string;
+  title: string;
+  somaliTitle: string;
+  description: string;
+  xpReward: number;
+  iconName: 'award' | 'flame' | 'book' | 'mic' | 'globe' | 'shield' | 'sparkles';
+}
+
+export interface CatalogVocabDraft {
+  word: string;
+  partOfSpeech: string;
+  phoneticOrTashkeel: string;
+  somaliMeaning: string;
+  exampleSentence: string;
+  somaliTranslation: string;
+}
+
+export interface CatalogLessonRecord {
+  lessonId: string;
+  language: TargetLanguage;
+  cefrLevel: CefrLevel;
+  stageOrder?: number;
+  durationMinutes?: number;
+  proOnly?: boolean;
+  title: string;
+  subtitle: string;
+  grammarTopic: string;
+  grammarSummary: string;
+  somaliExplanation: string;
+  exampleSentence?: string;
+  somaliTranslation?: string;
+  vocabularyItems?: CatalogVocabDraft[];
+  quizQuestions?: QuizQuestion[];
+  active: boolean;
+  updatedAtIso: string;
+}
+
+export interface EvcPaymentRequest {
+  id: string;
+  userId: string;
+  userEmail: string;
+  userName: string;
+  plan: 'monthly' | 'annual';
+  amountUsd: number;
+  senderPhone: string;
+  transactionRef: string;
+  merchantNumber: string;
+  status: 'pending' | 'approved' | 'rejected';
+  note?: string;
+  createdAtIso: string;
+  updatedAtIso: string;
+}
+
+export interface AdminRoleRecord {
+  uid: string;
+  email: string;
+  role: AdminRole;
+  active: boolean;
+  createdAtIso: string;
+}
