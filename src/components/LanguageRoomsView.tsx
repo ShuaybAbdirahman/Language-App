@@ -1,20 +1,24 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Ban,
+  Copy,
   Crown,
   Flag,
+  KeyRound,
   Lock,
   Mic,
   MicOff,
   Plus,
   Radio,
+  Search,
   Send,
+  UserPlus,
   Users,
   Volume2,
 } from 'lucide-react';
 import { speakText, startVoiceCapture, type SpeechCaptureController } from '../services/audioService';
 import { RoomSocketClient, type RoomParticipant } from '../services/roomSocketService';
-import type { LanguageRoom, RoomChatMessage, StudentProfile, TargetLanguage } from '../types/lingua';
+import type { LanguageRoom, RoomChatMessage, StudentProfile } from '../types/lingua';
 
 interface LanguageRoomsViewProps {
   profile: StudentProfile;
@@ -30,6 +34,14 @@ interface LanguageRoomsViewProps {
   onOpenUpgrade: () => void;
 }
 
+const DUO_TOPICS = [
+  'Everyday Talk & Morning Routine',
+  'Job Interview & Career Questions',
+  'Travel, Hotels & Ordering Food',
+  'Friendly Debate & Clear Opinions',
+  'Free Conversation Practice',
+];
+
 export const LanguageRoomsView: React.FC<LanguageRoomsViewProps> = ({
   profile,
   rooms,
@@ -38,27 +50,37 @@ export const LanguageRoomsView: React.FC<LanguageRoomsViewProps> = ({
   onReportContent,
   onOpenUpgrade,
 }) => {
-  const [langFilter, setLangFilter] = useState<'all' | TargetLanguage>('all');
   const [levelFilter, setLevelFilter] = useState<'all' | 'beginner' | 'intermediate' | 'advanced'>('all');
   const [activeRoom, setActiveRoom] = useState<LanguageRoom | null>(null);
   const [socketStatus, setSocketStatus] = useState<'connecting' | 'connected' | 'disconnected'>('disconnected');
   const [messages, setMessages] = useState<RoomChatMessage[]>([]);
   const [participants, setParticipants] = useState<RoomParticipant[]>([]);
+  const [maxSeats, setMaxSeats] = useState<number | null>(null);
+  const [inviteCode, setInviteCode] = useState<string | null>(null);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [typingPartner, setTypingPartner] = useState<string | null>(null);
+
+  // 2-Person Matchmaking & Private Invite states
+  const [duoTopic, setDuoTopic] = useState(DUO_TOPICS[0]);
+  const [joinCodeInput, setJoinCodeInput] = useState('');
+  const [searchingPartner, setSearchingPartner] = useState(false);
+  const [duoBannerError, setDuoBannerError] = useState('');
+
   const [draft, setDraft] = useState('');
   const [socketError, setSocketError] = useState('');
   const [listeningVoice, setListeningVoice] = useState(false);
 
-  // Schedule / Create Room state
+  // Schedule / Host Room state
   const [showCreate, setShowCreate] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newTopic, setNewTopic] = useState('');
-  const [newLang, setNewLang] = useState<TargetLanguage>(profile.targetLanguage);
   const [newTier, setNewTier] = useState<'beginner' | 'intermediate' | 'advanced'>('beginner');
   const [newSchedule, setNewSchedule] = useState('Live Now');
 
   const clientRef = useRef<RoomSocketClient | null>(null);
   const voiceRef = useRef<SpeechCaptureController | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const isPro = profile.subscriptionTier === 'pro' && profile.subscriptionStatus === 'active';
   const blockedSet = new Set(profile.blockedUserIds ?? []);
@@ -69,44 +91,204 @@ export const LanguageRoomsView: React.FC<LanguageRoomsViewProps> = ({
 
   useEffect(() => {
     return () => {
+      if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
       clientRef.current?.disconnect();
       voiceRef.current?.stop();
     };
   }, []);
 
-  const joinRoom = (room: LanguageRoom) => {
-    if (room.proOnly && !isPro) {
-      onOpenUpgrade();
-      return;
-    }
-    setSocketError('');
-    setMessages([]);
-    setParticipants([]);
-    setActiveRoom(room);
-
+  const createSocketClient = (): RoomSocketClient => {
     clientRef.current?.disconnect();
     const client = new RoomSocketClient({
       onStatusChange: setSocketStatus,
       onHistory: (hist) => setMessages(hist),
       onMessage: (msg) =>
         setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg])),
-      onPresence: (list) => setParticipants(list),
-      onError: setSocketError,
+      onPresence: (list, _count, meta) => {
+        setParticipants(list);
+        if (meta?.maxSeats !== undefined) setMaxSeats(meta.maxSeats);
+        if (meta?.inviteCode) setInviteCode(meta.inviteCode);
+      },
+      onDuoWaiting: () => {
+        setSearchingPartner(true);
+        setDuoBannerError('');
+      },
+      onDuoMatched: (info) => {
+        const now = new Date().toISOString();
+        setSearchingPartner(false);
+        setMaxSeats(2);
+        setInviteCode(null);
+        setActiveRoom({
+          roomId: info.roomId,
+          title: `1-on-1 Live Partner: ${info.partnerName}`,
+          language: 'english',
+          levelTier: 'beginner',
+          proOnly: false,
+          topic: info.topic,
+          hostId: profile.uid,
+          hostName: `${profile.fullName} & ${info.partnerName}`,
+          scheduledFor: 'Live 2-Person Session',
+          status: 'live',
+          maxSeats: 2,
+          createdAtIso: now,
+          updatedAtIso: now,
+        });
+      },
+      onDuoCreated: (info) => {
+        const now = new Date().toISOString();
+        setSearchingPartner(false);
+        setMaxSeats(2);
+        setInviteCode(info.inviteCode);
+        setActiveRoom({
+          roomId: info.roomId,
+          title: 'Private 2-Person Conversation',
+          language: 'english',
+          levelTier: 'beginner',
+          proOnly: false,
+          topic: info.topic,
+          hostId: profile.uid,
+          hostName: profile.fullName,
+          scheduledFor: `Code: ${info.inviteCode}`,
+          status: 'live',
+          maxSeats: 2,
+          createdAtIso: now,
+          updatedAtIso: now,
+        });
+      },
+      onDuoJoined: (info) => {
+        const now = new Date().toISOString();
+        setSearchingPartner(false);
+        setMaxSeats(2);
+        setInviteCode(info.inviteCode);
+        setActiveRoom({
+          roomId: info.roomId,
+          title: 'Private 2-Person Conversation',
+          language: 'english',
+          levelTier: 'beginner',
+          proOnly: false,
+          topic: info.topic,
+          hostId: profile.uid,
+          hostName: '2-Person Practice',
+          scheduledFor: `Code: ${info.inviteCode}`,
+          status: 'live',
+          maxSeats: 2,
+          createdAtIso: now,
+          updatedAtIso: now,
+        });
+      },
+      onRoomFull: (errText) => {
+        setSearchingPartner(false);
+        setDuoBannerError(errText);
+        setSocketError(errText);
+        setActiveRoom(null);
+      },
+      onTyping: (info) => {
+        if (info.userId === profile.uid) return;
+        setTypingPartner(info.isTyping ? info.userName : null);
+      },
+      onError: (errText) => {
+        setSearchingPartner(false);
+        setDuoBannerError(errText);
+        setSocketError(errText);
+      },
     });
     clientRef.current = client;
-    const myLevel = room.language === 'arabic' ? profile.arabicLevel : profile.englishLevel;
-    client.connect(room.roomId, profile.uid, profile.fullName, myLevel);
+    return client;
+  };
+
+  const joinRoom = (room: LanguageRoom) => {
+    if (room.proOnly && !isPro) {
+      onOpenUpgrade();
+      return;
+    }
+    setDuoBannerError('');
+    setSocketError('');
+    setMessages([]);
+    setParticipants([]);
+    setMaxSeats(room.maxSeats ?? null);
+    setInviteCode(null);
+    setTypingPartner(null);
+    setActiveRoom(room);
+
+    const client = createSocketClient();
+    client.connect(room.roomId, profile.uid, profile.fullName, profile.englishLevel);
+  };
+
+  const handleFindPartner = () => {
+    setDuoBannerError('');
+    setSocketError('');
+    setMessages([]);
+    setParticipants([]);
+    setSearchingPartner(true);
+    const client = createSocketClient();
+    client.findDuoPartner(profile.uid, profile.fullName, profile.englishLevel, duoTopic);
+  };
+
+  const handleCancelFind = () => {
+    clientRef.current?.cancelFindDuo();
+    clientRef.current?.disconnect();
+    setSearchingPartner(false);
+  };
+
+  const handleCreatePrivateDuo = () => {
+    setDuoBannerError('');
+    setSocketError('');
+    setMessages([]);
+    setParticipants([]);
+    const client = createSocketClient();
+    client.createDuoRoom(profile.uid, profile.fullName, profile.englishLevel, duoTopic);
+  };
+
+  const handleJoinByCode = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanCode = joinCodeInput.trim().toUpperCase();
+    if (!cleanCode) {
+      setDuoBannerError('Enter a friend invite code (for example LM-7K2P).');
+      return;
+    }
+    setDuoBannerError('');
+    setSocketError('');
+    setMessages([]);
+    setParticipants([]);
+    const client = createSocketClient();
+    client.joinDuoByCode(cleanCode, profile.uid, profile.fullName, profile.englishLevel);
+  };
+
+  const handleCopyInviteCode = async () => {
+    if (!inviteCode) return;
+    try {
+      await navigator.clipboard.writeText(inviteCode);
+      setCopiedCode(true);
+      setTimeout(() => setCopiedCode(false), 1800);
+    } catch {
+      setCopiedCode(false);
+    }
   };
 
   const leaveRoom = () => {
+    if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
+    clientRef.current?.sendTyping(false);
     clientRef.current?.disconnect();
     setActiveRoom(null);
+    setInviteCode(null);
+    setMaxSeats(null);
+    setTypingPartner(null);
     setSocketStatus('disconnected');
+  };
+
+  const handleDraftChange = (val: string) => {
+    setDraft(val);
+    clientRef.current?.sendTyping(val.trim().length > 0);
+    if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
+    typingTimerRef.current = setTimeout(() => {
+      clientRef.current?.sendTyping(false);
+    }, 1800);
   };
 
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
     if (!draft.trim()) return;
+    clientRef.current?.sendTyping(false);
     clientRef.current?.sendMessage(draft, false);
     setDraft('');
   };
@@ -120,7 +302,7 @@ export const LanguageRoomsView: React.FC<LanguageRoomsViewProps> = ({
     }
     setListeningVoice(true);
     voiceRef.current = startVoiceCapture(
-      activeRoom.language,
+      'english',
       (transcript) => {
         clientRef.current?.sendMessage(transcript, true);
       },
@@ -136,7 +318,7 @@ export const LanguageRoomsView: React.FC<LanguageRoomsViewProps> = ({
     const room: LanguageRoom = {
       roomId: `room_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       title: newTitle.trim().slice(0, 120),
-      language: newLang,
+      language: 'english',
       levelTier: newTier,
       proOnly: false,
       topic: newTopic.trim().slice(0, 240),
@@ -155,41 +337,51 @@ export const LanguageRoomsView: React.FC<LanguageRoomsViewProps> = ({
   };
 
   const visibleRooms = rooms.filter((r) => {
-    if (langFilter !== 'all' && r.language !== langFilter) return false;
     if (levelFilter !== 'all' && r.levelTier !== levelFilter) return false;
     return true;
   });
 
   if (activeRoom) {
     const visibleMessages = messages.filter((m) => !blockedSet.has(m.senderId));
+    const isDuo = maxSeats === 2 || Boolean(inviteCode);
+
     return (
       <div className="space-y-4">
-        <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="rounded-3xl bg-white dark:bg-slate-900 border-2 border-blue-500/25 dark:border-slate-800 p-5 flex flex-wrap items-center justify-between gap-4 shadow-sm">
           <div>
-            <div className="flex items-center gap-2 text-xs font-bold text-emerald-600 dark:text-emerald-400">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-extrabold text-emerald-600 dark:text-emerald-400">
               <Radio className="w-4 h-4" />
               <span>
                 {socketStatus === 'connected'
-                  ? `Live WebSocket Connected · ${participants.length} online`
+                  ? isDuo
+                    ? `Live 2-Person Room · ${participants.length} / 2 Connected`
+                    : `Live WebSocket Connected · ${participants.length} online`
                   : socketStatus === 'connecting'
-                  ? 'Connecting to Language Room...'
+                  ? 'Connecting...'
                   : 'Disconnected'}
               </span>
+              {inviteCode && (
+                <button
+                  type="button"
+                  onClick={handleCopyInviteCode}
+                  className="ml-1 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-mono-nums text-xs font-extrabold"
+                >
+                  <Copy className="w-3 h-3" />
+                  <span>{copiedCode ? `Copied ${inviteCode}!` : `Invite Code: ${inviteCode}`}</span>
+                </button>
+              )}
             </div>
-            <h2
-              dir={activeRoom.language === 'arabic' ? 'rtl' : 'ltr'}
-              className="mt-1 text-lg font-extrabold text-slate-900 dark:text-white"
-            >
+            <h2 className="mt-1 font-display text-lg font-extrabold text-slate-900 dark:text-white">
               {activeRoom.title}
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">{activeRoom.topic}</p>
+            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">{activeRoom.topic}</p>
           </div>
           <button
             type="button"
             onClick={leaveRoom}
-            className="min-h-[44px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="min-h-[44px] px-4 rounded-xl border-2 border-red-400/50 bg-red-500/10 hover:bg-red-500/20 text-xs font-extrabold text-red-600 dark:text-red-400"
           >
-            Leave Room
+            Leave Conversation
           </button>
         </div>
 
@@ -199,12 +391,16 @@ export const LanguageRoomsView: React.FC<LanguageRoomsViewProps> = ({
             <div className="flex-1 overflow-y-auto p-5 space-y-4">
               {visibleMessages.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center text-center text-slate-500 dark:text-slate-400 px-6">
-                  <Users className="w-8 h-8 mb-2 text-blue-500" />
-                  <p className="text-sm font-semibold">
-                    You are live in this {activeRoom.language === 'arabic' ? 'Arabic' : 'English'} room.
+                  <Users className="w-9 h-9 mb-2 text-blue-500" />
+                  <p className="text-sm font-extrabold text-slate-800 dark:text-slate-100">
+                    {isDuo && participants.length < 2
+                      ? inviteCode
+                        ? `Share code ${inviteCode} with a friend so they can join seat 2 of 2.`
+                        : 'Waiting for your live partner to send the first greeting...'
+                      : 'Both seats connected. Say hello to start speaking live!'}
                   </p>
-                  <p className="mt-1 text-xs">
-                    Say hello via text or microphone. Every connected participant sees messages in real time.
+                  <p className="mt-1 text-xs font-medium">
+                    Real human-to-human messages and voice transcripts appear instantly here.
                   </p>
                 </div>
               ) : (
@@ -213,23 +409,23 @@ export const LanguageRoomsView: React.FC<LanguageRoomsViewProps> = ({
                   return (
                     <div
                       key={msg.id}
-                      className={`rounded-2xl p-4 border ${
+                      className={`rounded-2xl p-4 border-2 ${
                         isMe
-                          ? 'bg-blue-600/10 border-blue-500/30 ml-6'
-                          : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 mr-6'
+                          ? 'bg-blue-600/10 border-blue-500/40 ml-6'
+                          : 'bg-amber-50/70 dark:bg-slate-950 border-amber-400/35 dark:border-slate-800 mr-6'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="font-bold text-slate-900 dark:text-white">
+                        <span className="font-extrabold text-slate-900 dark:text-white">
                           {msg.senderName} ({msg.senderLevel})
                           {msg.isVoiceTranscript ? ' · Voice' : ''}
                         </span>
                         <div className="flex items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => speakText(msg.text, activeRoom.language)}
+                            onClick={() => speakText(msg.text, 'english')}
                             aria-label="Listen to room message"
-                            className="p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500"
+                            className="p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 text-blue-600 dark:text-blue-400"
                           >
                             <Volume2 className="w-3.5 h-3.5" />
                           </button>
@@ -242,11 +438,11 @@ export const LanguageRoomsView: React.FC<LanguageRoomsViewProps> = ({
                                     targetType: 'room_message',
                                     targetId: msg.id,
                                     targetUserId: msg.senderId,
-                                    reason: 'Inappropriate room message reported by student.',
+                                    reason: 'Inappropriate room message reported.',
                                   })
                                 }
                                 aria-label="Report message"
-                                className="p-1.5 rounded-lg hover:bg-amber-500/10 text-slate-400 hover:text-amber-500"
+                                className="p-1.5 rounded-lg hover:bg-amber-500/15 text-slate-400 hover:text-amber-500"
                               >
                                 <Flag className="w-3.5 h-3.5" />
                               </button>
@@ -254,7 +450,7 @@ export const LanguageRoomsView: React.FC<LanguageRoomsViewProps> = ({
                                 type="button"
                                 onClick={() => onBlockUser(msg.senderId)}
                                 aria-label="Block user"
-                                className="p-1.5 rounded-lg hover:bg-red-500/10 text-slate-400 hover:text-red-500"
+                                className="p-1.5 rounded-lg hover:bg-red-500/15 text-slate-400 hover:text-red-500"
                               >
                                 <Ban className="w-3.5 h-3.5" />
                               </button>
@@ -262,21 +458,23 @@ export const LanguageRoomsView: React.FC<LanguageRoomsViewProps> = ({
                           )}
                         </div>
                       </div>
-                      <p
-                        dir={activeRoom.language === 'arabic' ? 'rtl' : 'ltr'}
-                        className="mt-1.5 text-sm text-slate-800 dark:text-slate-100"
-                      >
+                      <p className="mt-1.5 text-sm font-medium text-slate-800 dark:text-slate-100">
                         {msg.text}
                       </p>
                     </div>
                   );
                 })
               )}
+              {typingPartner && (
+                <div className="text-xs font-bold text-blue-600 dark:text-amber-400 px-1">
+                  {typingPartner} is typing...
+                </div>
+              )}
               <div ref={bottomRef} />
             </div>
 
             {socketError && (
-              <div className="mx-5 mb-2 rounded-xl bg-red-500/10 border border-red-500/30 px-3 py-2 text-xs text-red-600 dark:text-red-300">
+              <div className="mx-5 mb-2 rounded-xl bg-red-500/10 border border-red-500/30 px-3 py-2 text-xs font-bold text-red-600 dark:text-red-300">
                 {socketError}
               </div>
             )}
@@ -289,7 +487,7 @@ export const LanguageRoomsView: React.FC<LanguageRoomsViewProps> = ({
                 type="button"
                 onClick={handleVoiceSpeak}
                 aria-label={listeningVoice ? 'Stop voice note' : 'Speak into room'}
-                className={`min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center border ${
+                className={`min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center border-2 ${
                   listeningVoice
                     ? 'bg-red-600 text-white border-red-500'
                     : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
@@ -300,19 +498,14 @@ export const LanguageRoomsView: React.FC<LanguageRoomsViewProps> = ({
               <input
                 type="text"
                 value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                dir={activeRoom.language === 'arabic' ? 'rtl' : 'ltr'}
-                placeholder={
-                  activeRoom.language === 'arabic'
-                    ? 'اكتب رسالتك هنا...'
-                    : 'Type a live message in this room...'
-                }
-                className="flex-1 min-h-[44px] rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 px-3.5 text-sm text-slate-900 dark:text-white"
+                onChange={(e) => handleDraftChange(e.target.value)}
+                placeholder="Type your English reply live..."
+                className="flex-1 min-h-[44px] rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 px-3.5 text-sm font-medium text-slate-900 dark:text-white"
               />
               <button
                 type="submit"
                 disabled={!draft.trim()}
-                className="min-h-[44px] px-4 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5"
+                className="min-h-[44px] px-4 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs font-extrabold flex items-center gap-1.5"
               >
                 <Send className="w-4 h-4" />
                 <span>Send</span>
@@ -322,25 +515,29 @@ export const LanguageRoomsView: React.FC<LanguageRoomsViewProps> = ({
 
           {/* Participants & Safety Column */}
           <aside className="lg:col-span-4 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+            <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
               <Users className="w-4 h-4 text-blue-500" />
-              <span>Active Participants ({participants.length})</span>
+              <span>
+                {isDuo
+                  ? `2-Person Seats (${participants.length} / 2)`
+                  : `Active Participants (${participants.length})`}
+              </span>
             </h3>
             <ul className="space-y-2">
               {participants.map((p, idx) => (
                 <li
                   key={`${p.userId}_${idx}`}
-                  className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 dark:bg-slate-950 px-3 py-2.5 text-xs"
+                  className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 dark:bg-slate-950 px-3 py-2.5 text-xs border border-slate-200/70 dark:border-slate-800"
                 >
                   <div>
-                    <div className="font-bold text-slate-900 dark:text-white">{p.userName}</div>
-                    <div className="text-slate-500 dark:text-slate-400">CEFR {p.userLevel}</div>
+                    <div className="font-extrabold text-slate-900 dark:text-white">{p.userName}</div>
+                    <div className="text-slate-500 dark:text-slate-400 font-semibold">CEFR {p.userLevel}</div>
                   </div>
                   {p.userId !== profile.uid && (
                     <button
                       type="button"
                       onClick={() => onBlockUser(p.userId)}
-                      className="text-[11px] font-semibold text-slate-400 hover:text-red-500"
+                      className="text-[11px] font-bold text-slate-400 hover:text-red-500"
                     >
                       Block
                     </button>
@@ -348,8 +545,8 @@ export const LanguageRoomsView: React.FC<LanguageRoomsViewProps> = ({
                 </li>
               ))}
             </ul>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed pt-2 border-t border-slate-200 dark:border-slate-800">
-              All participants are real learners connected via LinguaMaster WebSockets. Use the Flag or Block icons on any message if someone violates community rules.
+            <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 leading-relaxed pt-2 border-t border-slate-200 dark:border-slate-800">
+              100% real human conversation over live WebSockets. Use Flag or Block anytime to stay safe.
             </p>
           </aside>
         </div>
@@ -359,31 +556,117 @@ export const LanguageRoomsView: React.FC<LanguageRoomsViewProps> = ({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-extrabold text-slate-900 dark:text-white">
-            Live Language Conversation Rooms
-          </h2>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Practice English &amp; Arabic speaking live with fellow students across beginner, intermediate, and advanced sessions.
-          </p>
+      {/* Real Conversation Between Two People Hero Hub */}
+      <section className="rounded-3xl border-2 border-blue-500/35 bg-gradient-to-br from-blue-700 via-sky-600 to-indigo-700 p-6 sm:p-7 text-white shadow-lg space-y-5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="max-w-2xl">
+            <div className="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-amber-300">
+              <Users className="w-4 h-4" />
+              <span>Real Conversation Between Two People · Zero Bots</span>
+            </div>
+            <h2 className="mt-1.5 font-display text-2xl sm:text-3xl font-extrabold text-white">
+              Talk 1-on-1 With a Live English Partner
+            </h2>
+            <p className="mt-1.5 text-sm font-semibold text-blue-50/95">
+              Match instantly with another real person online or create a private 2-seat invite code to practice with a friend.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowCreate((s) => !s)}
+            className="whitespace-nowrap shrink-0 min-h-[44px] px-4 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-extrabold inline-flex items-center gap-2 self-start"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Host Group Room</span>
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowCreate((s) => !s)}
-          className="min-h-[44px] px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center gap-2 self-start"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Host / Schedule Room</span>
-        </button>
-      </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-end bg-slate-950/35 backdrop-blur-sm border border-white/20 rounded-2xl p-4 sm:p-5">
+          <div className="lg:col-span-5">
+            <label htmlFor="duo-topic-select" className="block text-xs font-extrabold uppercase tracking-wider text-amber-300 mb-1.5">
+              1. Pick Conversation Topic
+            </label>
+            <select
+              id="duo-topic-select"
+              value={duoTopic}
+              onChange={(e) => setDuoTopic(e.target.value)}
+              className="w-full min-h-[44px] rounded-xl bg-white text-slate-900 px-3.5 text-xs sm:text-sm font-bold"
+            >
+              {DUO_TOPICS.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="lg:col-span-7 flex flex-wrap items-center gap-2.5">
+            {searchingPartner ? (
+              <button
+                type="button"
+                onClick={handleCancelFind}
+                className="whitespace-nowrap shrink-0 min-h-[44px] px-5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold inline-flex items-center gap-2 shadow-md"
+              >
+                <Search className="w-4 h-4 animate-spin" />
+                <span>Waiting for Partner... (Cancel)</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleFindPartner}
+                className="whitespace-nowrap shrink-0 min-h-[44px] px-5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold inline-flex items-center gap-2 shadow-md"
+              >
+                <Radio className="w-4 h-4" />
+                <span>Find Live Partner (1-on-1)</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={handleCreatePrivateDuo}
+              className="whitespace-nowrap shrink-0 min-h-[44px] px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold inline-flex items-center gap-2 shadow-md"
+            >
+              <UserPlus className="w-4 h-4" />
+              <span>Create 2-Person Code</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Join Friend By Invite Code */}
+        <form onSubmit={handleJoinByCode} className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+          <div className="relative flex-1 max-w-sm">
+            <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={joinCodeInput}
+              onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
+              placeholder="Enter friend code (e.g. LM-7K2P)"
+              className="w-full min-h-[44px] pl-10 pr-3.5 rounded-xl bg-white text-slate-900 text-xs sm:text-sm font-mono-nums font-extrabold uppercase"
+            />
+          </div>
+          <button
+            type="submit"
+            className="whitespace-nowrap shrink-0 min-h-[44px] px-5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold shadow-md"
+          >
+            Join Friend Conversation
+          </button>
+        </form>
+
+        {duoBannerError && (
+          <div role="alert" className="rounded-xl bg-red-950/80 border border-red-400/50 px-4 py-2.5 text-xs font-bold text-red-200">
+            {duoBannerError}
+          </div>
+        )}
+      </section>
 
       {showCreate && (
         <form
           onSubmit={handleCreateRoom}
-          className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4"
+          className="rounded-3xl bg-white dark:bg-slate-900 border-2 border-blue-400/35 p-6 space-y-4 shadow-sm"
         >
-          <h3 className="text-sm font-bold text-slate-900 dark:text-white">Open a New Language Room</h3>
+          <h3 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
+            Open an English Practice Room
+          </h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <input
               type="text"
@@ -391,7 +674,7 @@ export const LanguageRoomsView: React.FC<LanguageRoomsViewProps> = ({
               value={newTitle}
               onChange={(e) => setNewTitle(e.target.value)}
               placeholder="Room title (e.g., Afternoon English Speaking Circle)"
-              className="min-h-[44px] rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 px-3.5 text-sm"
+              className="min-h-[44px] rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 px-3.5 text-sm font-semibold"
             />
             <input
               type="text"
@@ -399,44 +682,36 @@ export const LanguageRoomsView: React.FC<LanguageRoomsViewProps> = ({
               value={newTopic}
               onChange={(e) => setNewTopic(e.target.value)}
               placeholder="Discussion topic"
-              className="min-h-[44px] rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 px-3.5 text-sm"
+              className="min-h-[44px] rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 px-3.5 text-sm font-semibold"
             />
-            <select
-              value={newLang}
-              onChange={(e) => setNewLang(e.target.value as TargetLanguage)}
-              className="min-h-[44px] rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 px-3.5 text-sm"
-            >
-              <option value="english">English Room</option>
-              <option value="arabic">Arabic Room</option>
-            </select>
             <select
               value={newTier}
               onChange={(e) => setNewTier(e.target.value as 'beginner' | 'intermediate' | 'advanced')}
-              className="min-h-[44px] rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 px-3.5 text-sm"
+              className="min-h-[44px] rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 px-3.5 text-sm font-bold"
             >
-              <option value="beginner">Beginner (A1–A2)</option>
-              <option value="intermediate">Intermediate (B1–B2)</option>
-              <option value="advanced">Advanced (C1–C2)</option>
+              <option value="beginner">Beginner (A1 to A2)</option>
+              <option value="intermediate">Intermediate (B1 to B2)</option>
+              <option value="advanced">Advanced (C1 to C2)</option>
             </select>
             <input
               type="text"
               value={newSchedule}
               onChange={(e) => setNewSchedule(e.target.value)}
               placeholder="Schedule (e.g., Live Now or Fri 18:00 UTC)"
-              className="sm:col-span-2 min-h-[44px] rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 px-3.5 text-sm"
+              className="min-h-[44px] rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 px-3.5 text-sm font-semibold"
             />
           </div>
           <div className="flex justify-end gap-2">
             <button
               type="button"
               onClick={() => setShowCreate(false)}
-              className="min-h-[42px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold"
+              className="min-h-[42px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-extrabold"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="min-h-[42px] px-5 rounded-xl bg-blue-600 text-white text-xs font-bold"
+              className="min-h-[42px] px-5 rounded-xl bg-blue-600 text-white text-xs font-extrabold"
             >
               Launch Live Room
             </button>
@@ -444,36 +719,27 @@ export const LanguageRoomsView: React.FC<LanguageRoomsViewProps> = ({
         </form>
       )}
 
-      {/* Filter Bar */}
-      <div className="flex flex-wrap gap-2">
-        {(['all', 'english', 'arabic'] as const).map((lang) => (
-          <button
-            key={lang}
-            type="button"
-            onClick={() => setLangFilter(lang)}
-            className={`min-h-[40px] px-4 rounded-full text-xs font-bold border ${
-              langFilter === lang
-                ? 'bg-blue-600 text-white border-blue-500'
-                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
-            }`}
-          >
-            {lang === 'all' ? 'All Languages' : lang === 'english' ? 'English Rooms' : 'Arabic Rooms'}
-          </button>
-        ))}
-        {(['all', 'beginner', 'intermediate', 'advanced'] as const).map((tier) => (
-          <button
-            key={tier}
-            type="button"
-            onClick={() => setLevelFilter(tier)}
-            className={`min-h-[40px] px-4 rounded-full text-xs font-bold border capitalize ${
-              levelFilter === tier
-                ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-transparent'
-                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
-            }`}
-          >
-            {tier}
-          </button>
-        ))}
+      {/* Community English Rooms Filter Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h3 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
+          Open Community Speaking Rooms
+        </h3>
+        <div className="flex flex-wrap gap-2">
+          {(['all', 'beginner', 'intermediate', 'advanced'] as const).map((tier) => (
+            <button
+              key={tier}
+              type="button"
+              onClick={() => setLevelFilter(tier)}
+              className={`min-h-[38px] px-4 rounded-xl text-xs font-extrabold border-2 capitalize transition ${
+                levelFilter === tier
+                  ? 'bg-blue-600 text-white border-blue-500 shadow-sm'
+                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              {tier}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Rooms Grid */}
@@ -483,12 +749,12 @@ export const LanguageRoomsView: React.FC<LanguageRoomsViewProps> = ({
           return (
             <article
               key={room.roomId}
-              className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 flex flex-col justify-between gap-4"
+              className="rounded-3xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 p-6 flex flex-col justify-between gap-4 shadow-sm"
             >
               <div>
-                <div className="flex items-center justify-between gap-2 text-xs font-bold">
+                <div className="flex items-center justify-between gap-2 text-xs font-extrabold">
                   <span className="text-blue-600 dark:text-blue-400 uppercase tracking-wider">
-                    {room.language} · {room.levelTier}
+                    English · {room.levelTier}
                   </span>
                   {room.proOnly ? (
                     <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400">
@@ -499,31 +765,25 @@ export const LanguageRoomsView: React.FC<LanguageRoomsViewProps> = ({
                     <span className="text-emerald-600 dark:text-emerald-400">OPEN FREE</span>
                   )}
                 </div>
-                <h3
-                  dir={room.language === 'arabic' ? 'rtl' : 'ltr'}
-                  className="mt-2 text-base font-extrabold text-slate-900 dark:text-white"
-                >
+                <h4 className="mt-2 font-display text-base font-extrabold text-slate-900 dark:text-white">
                   {room.title}
-                </h3>
-                <p
-                  dir={room.language === 'arabic' ? 'rtl' : 'ltr'}
-                  className="mt-1.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed"
-                >
+                </h4>
+                <p className="mt-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 leading-relaxed">
                   {room.topic}
                 </p>
               </div>
 
               <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
                 <div className="text-xs text-slate-500 dark:text-slate-400">
-                  <div className="font-semibold text-slate-700 dark:text-slate-200">{room.hostName}</div>
-                  <div>{room.scheduledFor}</div>
+                  <div className="font-bold text-slate-700 dark:text-slate-200">{room.hostName}</div>
+                  <div className="font-medium">{room.scheduledFor}</div>
                 </div>
                 <button
                   type="button"
                   onClick={() => joinRoom(room)}
-                  className={`min-h-[44px] px-4 rounded-xl text-xs font-bold flex items-center gap-2 ${
+                  className={`whitespace-nowrap shrink-0 min-h-[44px] px-4 rounded-xl text-xs font-extrabold flex items-center gap-2 ${
                     locked
-                      ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30'
+                      ? 'bg-amber-400 hover:bg-amber-300 text-slate-950'
                       : 'bg-blue-600 hover:bg-blue-500 text-white'
                   }`}
                 >

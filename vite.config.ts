@@ -12,12 +12,12 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png'],
+        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'whatsapp-thumbnail.jpg'],
         manifest: {
           id: '/',
-          name: 'LinguaMaster — English & Arabic Academy',
+          name: 'LinguaMaster | Welcome to The LinguaMaster',
           short_name: 'LinguaMaster',
-          description: 'University-grade English and Arabic language learning platform with AI conversation and adaptive CEFR curriculum.',
+          description: 'Simple, fast English learning with Free Beginner lessons, pronunciations, daily sentences, and LinguaMaster Pro.',
           theme_color: '#0B1120',
           background_color: '#0B1120',
           display: 'standalone',

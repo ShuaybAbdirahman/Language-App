@@ -29,11 +29,9 @@ import {
   signInWithEmail,
 } from '../services/firebase';
 import type {
-  ExplanationLanguage,
   LessonModule,
   NotificationPreferences,
   StudentProfile,
-  TargetLanguage,
   ThemeMode,
 } from '../types/lingua';
 import { CEFR_LABELS } from '../utils/assessmentEngine';
@@ -118,7 +116,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         await registerWithEmail(emailInput, passwordInput, profile.fullName);
         setAuthFeedback({
           type: 'ok',
-          text: 'Account created! Verification email sent — verify your email then click Refresh Status.',
+          text: 'Account created! Verification email sent. Verify your email then click Refresh Status.',
         });
       } else {
         const u = await signInWithEmail(emailInput, passwordInput);
@@ -130,7 +128,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         } else if (!u.emailVerified) {
           setAuthFeedback({
             type: 'ok',
-            text: 'Signed in, but your email needs verification before Owner/Cloud Pro features activate.',
+            text: 'Signed in, but your email needs verification before Owner or Cloud Pro features activate.',
           });
         } else {
           setAuthFeedback({ type: 'ok', text: `Signed in as ${u.email}` });
@@ -166,7 +164,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       if (refreshed?.emailVerified) {
         setAuthFeedback({ type: 'ok', text: 'Email verified and session refreshed!' });
       } else {
-        setAuthFeedback({ type: 'err', text: 'Still pending verification — check your inbox link first.' });
+        setAuthFeedback({ type: 'err', text: 'Still pending verification. Check your inbox link first.' });
       }
     } catch (err) {
       setAuthFeedback({ type: 'err', text: formatFirebaseAuthError(err) });
@@ -216,10 +214,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/75 p-6 shadow-sm">
+      <div className="rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/85 p-6 shadow-sm">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
-            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-indigo-600 via-violet-600 to-emerald-500 text-white flex items-center justify-center font-display font-extrabold text-xl shadow-md">
+            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-600 via-amber-500 to-red-600 text-white flex items-center justify-center font-display font-extrabold text-xl shadow-md">
               {profile.fullName.slice(0, 2).toUpperCase()}
             </div>
             <div>
@@ -243,7 +241,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   </span>
                 )}
               </div>
-              <p className="text-sm text-slate-500 dark:text-slate-400">
+              <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
                 {firebaseUser?.email
                   ? `Cloud Synced · ${firebaseUser.email}${firebaseUser.emailVerified ? ' ✓' : ' (Unverified)'}`
                   : 'Local Workspace · Sign in below for Cloud Sync & EVC Pro'}
@@ -257,9 +255,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <button
                 type="button"
                 onClick={onOpenAdmin}
-                className="whitespace-nowrap shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-slate-900 to-indigo-950 hover:from-slate-800 hover:to-indigo-900 text-white text-sm font-bold shadow-sm"
+                className="whitespace-nowrap shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:brightness-110 text-white text-sm font-extrabold shadow-sm"
               >
-                <ShieldCheck className="w-4 h-4 text-amber-400" />
+                <ShieldCheck className="w-4 h-4 text-amber-300" />
                 <span>Owner Studio</span>
               </button>
             )}
@@ -267,7 +265,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <button
                 type="button"
                 onClick={onOpenUpgrade}
-                className="whitespace-nowrap shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 text-sm font-extrabold shadow-sm"
+                className="whitespace-nowrap shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-sm font-extrabold shadow-sm"
               >
                 <Crown className="w-4 h-4" />
                 <span>Upgrade · $5/mo</span>
@@ -277,7 +275,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <button
                 type="button"
                 onClick={onSignOut}
-                className="whitespace-nowrap shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-bold text-slate-700 dark:text-slate-200"
+                className="whitespace-nowrap shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-extrabold text-slate-700 dark:text-slate-200"
               >
                 <LogOut className="w-4 h-4" />
                 <span>Sign Out</span>
@@ -286,7 +284,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <button
                 type="button"
                 onClick={onSignInGoogle}
-                className="whitespace-nowrap shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white text-sm font-bold shadow-sm"
+                className="whitespace-nowrap shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 hover:brightness-110 text-white text-sm font-extrabold shadow-sm"
               >
                 <LogIn className="w-4 h-4" />
                 <span>Sign In with Google</span>
@@ -299,22 +297,22 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         {!firebaseUser ? (
           <form
             onSubmit={handleEmailAuth}
-            className="mt-6 rounded-2xl border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50/60 dark:bg-slate-950/75 p-5 space-y-4"
+            className="mt-6 rounded-2xl border-2 border-blue-200 dark:border-blue-500/30 bg-blue-50/60 dark:bg-slate-950/75 p-5 space-y-4"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <KeyRound className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                <KeyRound className="w-4 h-4 text-blue-600 dark:text-blue-400" />
                 <span className="text-sm font-extrabold text-slate-900 dark:text-white">
-                  Sign In with Email &amp; Password (Owner gets Free Pro automatically)
+                  Sign In with Email &amp; Password (Owner unlocks Free Pro)
                 </span>
               </div>
               <div className="flex rounded-xl bg-white dark:bg-slate-900 p-0.5 border border-slate-200 dark:border-slate-700">
                 <button
                   type="button"
                   onClick={() => setAuthMode('signin')}
-                  className={`whitespace-nowrap px-3 py-1 rounded-lg text-xs font-bold ${
+                  className={`whitespace-nowrap px-3 py-1 rounded-lg text-xs font-extrabold ${
                     authMode === 'signin'
-                      ? 'bg-indigo-600 text-white'
+                      ? 'bg-blue-600 text-white'
                       : 'text-slate-600 dark:text-slate-300'
                   }`}
                 >
@@ -323,9 +321,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setAuthMode('register')}
-                  className={`whitespace-nowrap px-3 py-1 rounded-lg text-xs font-bold ${
+                  className={`whitespace-nowrap px-3 py-1 rounded-lg text-xs font-extrabold ${
                     authMode === 'register'
-                      ? 'bg-indigo-600 text-white'
+                      ? 'bg-blue-600 text-white'
                       : 'text-slate-600 dark:text-slate-300'
                   }`}
                 >
@@ -339,15 +337,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 type="email"
                 value={emailInput}
                 onChange={(e) => setEmailInput(e.target.value)}
-                placeholder="Email address (e.g. engshuaybabdirahman@gmail.com)"
-                className="px-4 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                placeholder="Email address"
+                className="px-4 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
               <input
                 type="password"
                 value={passwordInput}
                 onChange={(e) => setPasswordInput(e.target.value)}
                 placeholder="Password (6+ characters)"
-                className="px-4 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="px-4 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>
 
@@ -356,14 +354,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 type="button"
                 onClick={handleForgotPassword}
                 disabled={authBusy}
-                className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline"
+                className="text-xs font-extrabold text-blue-600 dark:text-blue-400 hover:underline"
               >
                 Forgot password? Reset by email
               </button>
               <button
                 type="submit"
                 disabled={authBusy}
-                className="whitespace-nowrap shrink-0 px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white text-xs font-extrabold shadow-sm disabled:opacity-60"
+                className="whitespace-nowrap shrink-0 px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 hover:brightness-110 text-white text-xs font-extrabold shadow-sm disabled:opacity-60"
               >
                 {authBusy
                   ? 'Please wait...'
@@ -378,7 +376,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 className={`text-xs font-bold ${
                   authFeedback.type === 'ok'
                     ? 'text-emerald-700 dark:text-emerald-300'
-                    : 'text-rose-600 dark:text-rose-400'
+                    : 'text-red-600 dark:text-red-400'
                 }`}
               >
                 {authFeedback.text}
@@ -403,7 +401,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 type="button"
                 onClick={handleResendVerify}
                 disabled={authBusy}
-                className="whitespace-nowrap px-3.5 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-extrabold"
+                className="whitespace-nowrap px-3.5 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-extrabold"
               >
                 Resend Email
               </button>
@@ -425,36 +423,30 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             className={`mt-3 text-xs font-bold ${
               authFeedback.type === 'ok'
                 ? 'text-emerald-600 dark:text-emerald-400'
-                : 'text-rose-600 dark:text-rose-400'
+                : 'text-red-600 dark:text-red-400'
             }`}
           >
             {authFeedback.text}
           </p>
         )}
 
-        <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="rounded-xl border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50/50 dark:bg-slate-950/60 p-4">
-            <div className="text-xs font-semibold text-indigo-700 dark:text-indigo-400">English CEFR</div>
+        <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="rounded-xl border-2 border-blue-200 dark:border-blue-500/30 bg-blue-50/50 dark:bg-slate-950/60 p-4">
+            <div className="text-xs font-extrabold text-blue-700 dark:text-blue-400">English CEFR</div>
             <div className="mt-1 font-display text-lg font-extrabold text-slate-900 dark:text-white">
               {profile.englishLevel} · {CEFR_LABELS[profile.englishLevel]}
             </div>
           </div>
-          <div className="rounded-xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/50 dark:bg-slate-950/60 p-4">
-            <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">Arabic CEFR</div>
-            <div className="mt-1 font-display text-lg font-extrabold text-slate-900 dark:text-white">
-              {profile.arabicLevel} · {CEFR_LABELS[profile.arabicLevel]}
-            </div>
-          </div>
-          <div className="rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/50 dark:bg-slate-950/60 p-4">
-            <div className="text-xs font-semibold text-amber-700 dark:text-amber-400">Total XP &amp; Streak</div>
+          <div className="rounded-xl border-2 border-amber-200 dark:border-amber-500/30 bg-amber-50/50 dark:bg-slate-950/60 p-4">
+            <div className="text-xs font-extrabold text-amber-700 dark:text-amber-400">Total XP &amp; Streak</div>
             <div className="mt-1 font-mono-nums text-lg font-extrabold text-slate-900 dark:text-white">
               {profile.xpPoints.toLocaleString()} XP · {profile.streakDays}d
             </div>
           </div>
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-4">
-            <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">Cloud Sync</div>
-            <div className="mt-1 flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
-              <Cloud className="w-4 h-4 text-indigo-500" />
+          <div className="rounded-xl border-2 border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/50 dark:bg-slate-950/60 p-4">
+            <div className="text-xs font-extrabold text-emerald-700 dark:text-emerald-400">Cloud Sync</div>
+            <div className="mt-1 flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-white">
+              <Cloud className="w-4 h-4 text-emerald-500" />
               <span>{syncing ? 'Saving...' : firebaseUser ? 'Active' : 'Local Mode'}</span>
             </div>
           </div>
@@ -465,55 +457,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/75 p-6 space-y-5 shadow-sm">
           <h3 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
-            Learning &amp; Appearance Preferences
+            Appearance &amp; Level Assessment
           </h3>
 
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
-              Default Study Language
-            </label>
-            <div className="grid grid-cols-2 gap-3">
-              {(['english', 'arabic'] as TargetLanguage[]).map((lang) => (
-                <button
-                  key={lang}
-                  type="button"
-                  onClick={() => onUpdatePreferences({ targetLanguage: lang })}
-                  className={`py-2.5 px-4 rounded-xl border text-sm font-bold transition ${
-                    profile.targetLanguage === lang
-                      ? 'border-indigo-500 bg-indigo-600 text-white shadow-sm'
-                      : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
-                  }`}
-                >
-                  {lang === 'english' ? 'English' : 'Arabic (العربية)'}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
-              Explanation Language
-            </label>
-            <div className="grid grid-cols-2 gap-3">
-              {(['somali', 'english'] as ExplanationLanguage[]).map((exp) => (
-                <button
-                  key={exp}
-                  type="button"
-                  onClick={() => onUpdatePreferences({ explanationLanguage: exp })}
-                  className={`py-2.5 px-4 rounded-xl border text-sm font-bold transition ${
-                    profile.explanationLanguage === exp
-                      ? 'border-amber-500 bg-amber-500 text-slate-950 shadow-sm'
-                      : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
-                  }`}
-                >
-                  {exp === 'somali' ? 'Somali (Af-Soomaali)' : 'English'}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+            <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
               Theme Mode
             </label>
             <div className="grid grid-cols-2 gap-3">
@@ -522,9 +470,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   key={mode}
                   type="button"
                   onClick={() => onUpdatePreferences({ theme: mode })}
-                  className={`py-2.5 px-4 rounded-xl border text-sm font-bold inline-flex items-center justify-center gap-2 transition ${
+                  className={`py-2.5 px-4 rounded-xl border-2 text-sm font-extrabold inline-flex items-center justify-center gap-2 transition ${
                     profile.theme === mode
-                      ? 'border-indigo-500 bg-indigo-600 text-white shadow-sm'
+                      ? 'border-blue-500 bg-blue-600 text-white shadow-sm'
                       : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
                   }`}
                 >
@@ -537,17 +485,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
           <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
             <div>
-              <div className="text-sm font-bold text-slate-900 dark:text-white">
+              <div className="text-sm font-extrabold text-slate-900 dark:text-white">
                 Placement Assessment
               </div>
-              <div className="text-xs text-slate-500 dark:text-slate-400">
-                Recalculate your English or Arabic CEFR starting level.
+              <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                Recalculate your English CEFR starting level.
               </div>
             </div>
             <button
               type="button"
               onClick={onRetakePlacement}
-              className="whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200"
+              className="whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-extrabold text-slate-700 dark:text-slate-200"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>Retake Test</span>
@@ -560,7 +508,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/75 p-6 space-y-4 shadow-sm">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Bell className="w-4 h-4 text-indigo-500" />
+                <Bell className="w-4 h-4 text-blue-500" />
                 <h3 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
                   Smart Study Reminders
                 </h3>
@@ -568,7 +516,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <button
                 type="button"
                 onClick={handleEnableBrowserAlerts}
-                className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline"
+                className="text-xs font-extrabold text-blue-600 dark:text-blue-400 hover:underline"
               >
                 Allow Alerts
               </button>
@@ -577,7 +525,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               {(
                 [
                   { key: 'dailyLessonReminder', label: 'Daily Lesson & Flashcard Reminder' },
-                  { key: 'vocabularyChallenge', label: 'Word of the Day & Lexicon Challenge' },
+                  { key: 'vocabularyChallenge', label: 'Word of the Day Challenge' },
                   { key: 'examAlerts', label: 'Weekly Quiz & Certificate Alerts' },
                   { key: 'streakWarning', label: 'Study Streak Protection Alert' },
                   { key: 'weeklyProgressReport', label: 'Weekly Progress Digest' },
@@ -585,20 +533,20 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               ).map((item) => (
                 <label
                   key={item.key}
-                  className="flex items-center justify-between gap-3 text-sm text-slate-700 dark:text-slate-300 cursor-pointer"
+                  className="flex items-center justify-between gap-3 text-sm font-medium text-slate-700 dark:text-slate-300 cursor-pointer"
                 >
                   <span>{item.label}</span>
                   <input
                     type="checkbox"
                     checked={notifPrefs[item.key]}
                     onChange={() => handleToggleNotifPref(item.key)}
-                    className="w-4 h-4 rounded accent-indigo-600"
+                    className="w-4 h-4 rounded accent-blue-600"
                   />
                 </label>
               ))}
             </div>
             {notifFeedback && (
-              <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+              <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
                 {notifFeedback}
               </p>
             )}
@@ -612,7 +560,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </h3>
             </div>
             {savedOfflineList.length === 0 ? (
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
                 Open any lesson inside the Academy and click Save Offline to study anywhere without internet.
               </p>
             ) : (
@@ -627,17 +575,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       onClick={() => onOpenOfflineLesson(lesson.id)}
                       className="text-left min-w-0 flex-1"
                     >
-                      <div className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
-                        {lesson.language === 'arabic' ? 'Arabic' : 'English'} · {lesson.cefrLevel}
+                      <div className="text-xs font-extrabold text-blue-600 dark:text-blue-400">
+                        English · {lesson.cefrLevel}
                       </div>
-                      <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                      <div className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
                         {lesson.title}
                       </div>
                     </button>
                     <button
                       type="button"
                       onClick={() => onRemoveOfflineLesson(lesson)}
-                      className="text-xs font-bold text-rose-600 hover:text-rose-500 px-2 py-1"
+                      className="text-xs font-extrabold text-red-600 hover:text-red-500 px-2 py-1"
                     >
                       Remove
                     </button>
@@ -656,7 +604,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <h3 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
               Privacy, Data &amp; Safety Controls
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400 mt-0.5">
               Export your complete history, inspect privacy &amp; terms, or permanently erase your account.
             </p>
           </div>
@@ -664,7 +612,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <button
               type="button"
               onClick={onExportData}
-              className="whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-extrabold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Export JSON</span>
@@ -672,7 +620,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <button
               type="button"
               onClick={() => setModalMode('privacy')}
-              className="whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-extrabold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
             >
               <FileText className="w-3.5 h-3.5" />
               <span>Privacy Policy</span>
@@ -680,7 +628,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <button
               type="button"
               onClick={() => setModalMode('terms')}
-              className="whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-extrabold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
             >
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>Terms</span>
@@ -688,7 +636,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <button
               type="button"
               onClick={() => setModalMode('delete')}
-              className="whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-rose-300 dark:border-rose-500/40 text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+              className="whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-red-300 dark:border-red-500/40 text-xs font-extrabold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30"
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>Delete Account</span>
@@ -698,7 +646,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
         {(profile.blockedUserIds ?? []).length > 0 && onUnblockUser && (
           <div className="pt-4 border-t border-slate-200 dark:border-slate-800">
-            <div className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2 flex items-center gap-1.5">
+            <div className="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-2 flex items-center gap-1.5">
               <ShieldAlert className="w-3.5 h-3.5" />
               <span>Blocked Community Users</span>
             </div>
@@ -708,7 +656,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   key={uid}
                   type="button"
                   onClick={() => onUnblockUser(uid)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200"
                 >
                   <UserCheck className="w-3.5 h-3.5 text-emerald-500" />
                   <span>Unblock {uid.slice(0, 12)}</span>

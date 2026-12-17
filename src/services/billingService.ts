@@ -3,6 +3,8 @@ import type {
   AiUsageLogEntry,
   CatalogLessonRecord,
   CertificateRecord,
+  EvcCheckoutIntentResponse,
+  EvcCheckoutRevealResponse,
   EvcPaymentRequest,
   PaymentProvider,
   PlatformPricingConfig,
@@ -15,12 +17,10 @@ import type {
 import type { RevenueAnalyticsSummary } from '../utils/subscriptionEngine';
 import { getAuthIdToken } from './firebase';
 
-export const EVC_MERCHANT_PHONE = '252611560480';
-
 export interface BillingConfigResponse {
   pricing: PlatformPricingConfig;
   providers: ProviderAvailability;
-  evcMerchantNumber?: string;
+  evcMaskedMerchantNumber: string;
   caller: {
     authenticated: boolean;
     isAdmin: boolean;
@@ -74,10 +74,44 @@ export async function fetchBillingConfig(): Promise<BillingConfigResponse> {
   return data;
 }
 
-export async function submitEvcPaymentRequest(params: {
+export async function createEvcCheckoutIntent(params: {
   plan: 'monthly' | 'annual';
   senderPhone: string;
-  transactionRef?: string;
+}): Promise<EvcCheckoutIntentResponse> {
+  const res = await fetch('/api/billing/evc-intent', {
+    method: 'POST',
+    headers: await getBearerHeaders(),
+    body: JSON.stringify(params),
+  });
+  const data = (await res.json()) as EvcCheckoutIntentResponse & { error?: string };
+  if (!res.ok || !data.intentId || !data.intentToken) {
+    throw new Error(data.error || 'Could not initialize secure EVC checkout.');
+  }
+  return data;
+}
+
+export async function revealEvcMerchantFinalStep(params: {
+  intentId: string;
+  intentToken: string;
+  acceptedSecurityCheck: boolean;
+}): Promise<EvcCheckoutRevealResponse> {
+  const res = await fetch('/api/billing/evc-reveal', {
+    method: 'POST',
+    headers: await getBearerHeaders(),
+    body: JSON.stringify(params),
+  });
+  const data = (await res.json()) as EvcCheckoutRevealResponse & { error?: string };
+  if (!res.ok || !data.merchantNumber || !data.nonce) {
+    throw new Error(data.error || 'Could not unlock final EVC payment step.');
+  }
+  return data;
+}
+
+export async function submitEvcPaymentRequest(params: {
+  intentId: string;
+  intentToken: string;
+  nonce: string;
+  transactionRef: string;
   userName?: string;
 }): Promise<{ request: EvcPaymentRequest; message: string }> {
   const res = await fetch('/api/billing/evc-submit', {

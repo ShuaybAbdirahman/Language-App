@@ -15,14 +15,43 @@ import { CEFR_ORDER } from './assessmentEngine';
 
 export const PASSING_SCORE = 70;
 
-export function getLessonsForLanguage(lessons: LessonModule[], language: TargetLanguage): LessonModule[] {
+export function getLessonsForLanguage(lessons: LessonModule[], _language: TargetLanguage = 'english'): LessonModule[] {
   return lessons
-    .filter((l) => l.language === language)
+    .filter((l) => l.language === 'english')
     .sort((a, b) => {
       const levelDiff = CEFR_ORDER.indexOf(a.cefrLevel) - CEFR_ORDER.indexOf(b.cefrLevel);
       if (levelDiff !== 0) return levelDiff;
       return a.stageOrder - b.stageOrder;
     });
+}
+
+export function cefrToTrack(level: CefrLevel): 'beginner' | 'intermediate' | 'advanced' {
+  if (level === 'A1' || level === 'A2') return 'beginner';
+  if (level === 'B1' || level === 'B2') return 'intermediate';
+  return 'advanced';
+}
+
+export function getDailyNewWords(
+  allWords: VocabItem[],
+  count = 4,
+  date: Date = new Date()
+): VocabItem[] {
+  if (allWords.length === 0 || count <= 0) return [];
+  const utcDayNumber = Math.floor(
+    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()) / 86_400_000
+  );
+  const startIdx = (utcDayNumber * count) % allWords.length;
+  const picked: VocabItem[] = [];
+  const seenWords = new Set<string>();
+  for (let i = 0; i < allWords.length && picked.length < count; i += 1) {
+    const item = allWords[(startIdx + i) % allWords.length];
+    const normalized = item.word.trim().toLowerCase();
+    if (!seenWords.has(normalized)) {
+      seenWords.add(normalized);
+      picked.push(item);
+    }
+  }
+  return picked;
 }
 
 export function catalogRecordToLessonModule(
@@ -31,7 +60,6 @@ export function catalogRecordToLessonModule(
 ): LessonModule {
   const stageOrder = Math.max(1, Math.round(record.stageOrder ?? fallbackStage));
   const durationMinutes = Math.max(5, Math.min(90, Math.round(record.durationMinutes ?? 15)));
-  const isArabic = record.language === 'arabic';
   const proOnly =
     typeof record.proOnly === 'boolean' ? record.proOnly : record.cefrLevel !== 'A1';
 
@@ -39,53 +67,42 @@ export function catalogRecordToLessonModule(
     record.vocabularyItems && record.vocabularyItems.length > 0
       ? record.vocabularyItems.map((v, idx) => ({
           id: `${record.lessonId}_v_${idx + 1}`,
-          language: record.language,
+          language: 'english',
           cefrLevel: record.cefrLevel,
           lessonId: record.lessonId,
           word: v.word,
-          partOfSpeech: v.partOfSpeech || (isArabic ? 'اِسْمٌ / فِعْلٌ' : 'word'),
-          phoneticOrTashkeel: v.phoneticOrTashkeel || v.word,
+          partOfSpeech: v.partOfSpeech || 'word',
+          phonetic: v.phonetic || v.word,
           somaliMeaning: v.somaliMeaning,
           exampleSentence: v.exampleSentence || record.exampleSentence || v.word,
-          somaliTranslation: v.somaliTranslation || record.somaliTranslation || v.somaliMeaning,
           audioText: `${v.word}. ${v.exampleSentence || record.exampleSentence || v.word}`,
         }))
       : [
           {
             id: `${record.lessonId}_v_1`,
-            language: record.language,
+            language: 'english',
             cefrLevel: record.cefrLevel,
             lessonId: record.lessonId,
             word: record.grammarTopic,
-            partOfSpeech: isArabic ? 'قَاعِدَةٌ' : 'concept',
-            phoneticOrTashkeel: record.cefrLevel,
+            partOfSpeech: 'concept',
+            phonetic: record.cefrLevel,
             somaliMeaning: record.title,
             exampleSentence:
-              record.exampleSentence ||
-              (isArabic
-                ? 'هَذَا مِثَالٌ عَمَلِيٌّ مِنْ عَالَمِ القَاعِدَةِ.'
-                : 'Practice this key pattern in your everyday speaking.'),
-            somaliTranslation:
-              record.somaliTranslation || record.somaliExplanation.slice(0, 120),
-            audioText:
-              record.exampleSentence || record.grammarTopic || record.title,
+              record.exampleSentence || 'Practice this key pattern in your everyday speaking.',
+            audioText: record.exampleSentence || record.grammarTopic || record.title,
           },
         ];
 
   const defaultQuestion: QuizQuestion = {
     id: `${record.lessonId}_q1`,
-    question: isArabic
-      ? `أَيُّ وَصْفٍ يُطَابِقُ مَوْضُوعَ «${record.grammarTopic}»؟`
-      : `Which summary accurately describes "${record.grammarTopic}"?`,
+    question: `Which summary accurately describes "${record.grammarTopic}"?`,
     options: [
       record.grammarSummary.slice(0, 110) || record.title,
-      isArabic ? 'قَاعِدَةٌ خَاصَّةٌ بِالأَرْقَامِ فَقَطْ' : 'A rule only used for numbers and dates',
-      isArabic ? 'لَا يَنْطَبِقُ عَلَى الجُمَلِ اليَوْمِيَّةِ' : 'Never used in real-life conversation',
-      isArabic ? 'حَرْفُ عَطْفٍ غَيْرُ مُسْتَعْمَلٍ' : 'An obsolete spelling pattern',
+      'A rule only used for numbers and dates',
+      'Never used in real-life conversation',
+      'An outdated spelling pattern',
     ],
     correctIndex: 0,
-    explanationSomali: record.somaliExplanation,
-    explanationEnglish: record.grammarSummary,
   };
 
   const examQuestions =
@@ -100,7 +117,7 @@ export function catalogRecordToLessonModule(
 
   return {
     id: record.lessonId,
-    language: record.language,
+    language: 'english',
     cefrLevel: record.cefrLevel,
     stageOrder,
     proOnly,
@@ -109,40 +126,29 @@ export function catalogRecordToLessonModule(
     durationMinutes,
     grammarTopic: record.grammarTopic,
     grammarSummary: record.grammarSummary,
-    grammarFormula: isArabic
-      ? `${record.grammarTopic} (${record.cefrLevel})`
-      : `${record.grammarTopic} · Level ${record.cefrLevel}`,
-    grammarExplanationSomali: record.somaliExplanation,
+    grammarFormula: `${record.grammarTopic} · Level ${record.cefrLevel}`,
     grammarExamples: [
       {
-        target:
-          record.exampleSentence ||
-          (isArabic ? 'أَتَعَلَّمُ كُلَّ يَوْمٍ بِاسْتِمْرَارٍ.' : 'Practice this pattern in daily life.'),
-        somali:
-          record.somaliTranslation ||
-          record.somaliExplanation.slice(0, 140),
+        target: record.exampleSentence || 'Practice this pattern in daily life.',
+        somali: record.somaliTranslation || record.title,
       },
     ],
     vocabulary: vocabItems,
-    verbOrMorphologyTitle: isArabic
-      ? 'الْبِنْيَةُ وَالمَفْرَدَاتُ المِحْوَرِيَّةُ'
-      : 'Core Pattern & Everyday Forms',
-    verbOrMorphologyEntries: vocabItems.slice(0, 4).map((v) => ({
-      baseOrRoot: v.word,
-      form2OrPattern: v.partOfSpeech,
-      form3OrExample: v.phoneticOrTashkeel,
+    verbTitle: 'Core Pattern & Everyday Forms',
+    verbEntries: vocabItems.slice(0, 4).map((v) => ({
+      baseForm: v.word,
+      pastForm: v.partOfSpeech,
+      participleForm: v.phonetic,
       somaliMeaning: v.somaliMeaning,
     })),
-    readingTitle: `${record.title} — Practice Reading`,
+    readingTitle: `${record.title} | Practice Reading`,
     readingPassage,
     readingQuestion: examQuestions[0],
-    listeningPromptTitle: `${record.title} — Listening Practice`,
+    listeningPromptTitle: `${record.title} | Listening Practice`,
     listeningAudioScript: readingPassage,
     listeningQuestion: examQuestions[0],
-    writingPrompt: isArabic
-      ? `اُكْتُبْ جُمْلَتَيْنِ أَوْ ثَلَاثًا تَسْتَخْدِمُ فِيهَا «${record.grammarTopic}».`
-      : `Write 2–3 original sentences applying "${record.grammarTopic}" in daily life.`,
-    writingRubricHint: record.somaliExplanation,
+    writingPrompt: `Write 2 to 3 original sentences applying "${record.grammarTopic}" in daily life.`,
+    writingRubricHint: record.grammarSummary || record.subtitle,
     speakingChallengePrompt: record.exampleSentence || record.title,
     speakingSampleAnswer: record.exampleSentence || record.title,
     examQuestions,
@@ -155,66 +161,55 @@ export function mergeCurriculumLessons(
 ): LessonModule[] {
   const byId = new Map<string, LessonModule>();
   for (const lesson of baseLessons) {
-    byId.set(lesson.id, lesson);
+    if (lesson.language === 'english') {
+      byId.set(lesson.id, lesson);
+    }
   }
-  const activeCatalog = catalogLessons.filter((item) => item.active);
+  const activeCatalog = catalogLessons.filter((item) => item.active && item.language === 'english');
   activeCatalog.forEach((record, index) => {
     const converted = catalogRecordToLessonModule(record, baseLessons.length + index + 1);
     byId.set(converted.id, converted);
   });
 
   return Array.from(byId.values()).sort((a, b) => {
-    if (a.language !== b.language) {
-      return a.language.localeCompare(b.language);
-    }
     const levelDiff = CEFR_ORDER.indexOf(a.cefrLevel) - CEFR_ORDER.indexOf(b.cefrLevel);
     if (levelDiff !== 0) return levelDiff;
     return a.stageOrder - b.stageOrder;
   });
 }
 
-/**
- * Determines whether a lesson is unlocked for the student.
- * Lessons up to the student's placed starting CEFR level's first module are unlocked immediately,
- * while higher stages require passing (quizScore >= 70 & completed) the previous lesson.
- */
 export function isLessonUnlocked(
   lesson: LessonModule,
   allLessons: LessonModule[],
   progressMap: Record<string, LessonProgressRecord>,
   placedLevel: CefrLevel
 ): boolean {
-  const langLessons = getLessonsForLanguage(allLessons, lesson.language);
+  const langLessons = getLessonsForLanguage(allLessons, 'english');
   const idx = langLessons.findIndex((l) => l.id === lesson.id);
   if (idx <= 0) return true;
 
   const placedIdx = CEFR_ORDER.indexOf(placedLevel);
   const lessonCefrIdx = CEFR_ORDER.indexOf(lesson.cefrLevel);
 
-  // Unlock all stages below the placed level and the first stage of the placed level
   if (lessonCefrIdx < placedIdx) return true;
   if (lessonCefrIdx === placedIdx) {
     const firstOfPlacedLevel = langLessons.find((l) => l.cefrLevel === placedLevel);
     if (firstOfPlacedLevel && firstOfPlacedLevel.id === lesson.id) return true;
   }
 
-  // Otherwise require the immediately preceding stage to be completed with passing score
   const prevLesson = langLessons[idx - 1];
   if (!prevLesson) return true;
   const prevProg = progressMap[prevLesson.id];
   return Boolean(prevProg && prevProg.completed && prevProg.quizScore >= PASSING_SCORE);
 }
 
-/**
- * Computes the student's current effective CEFR level from placement + completed stages.
- */
 export function computeEffectiveCefrLevel(
   placedLevel: CefrLevel,
   lessons: LessonModule[],
   progressMap: Record<string, LessonProgressRecord>,
-  language: TargetLanguage
+  _language: TargetLanguage = 'english'
 ): CefrLevel {
-  const langLessons = getLessonsForLanguage(lessons, language);
+  const langLessons = getLessonsForLanguage(lessons, 'english');
   let maxIndex = CEFR_ORDER.indexOf(placedLevel);
 
   for (const level of CEFR_ORDER) {
@@ -246,7 +241,6 @@ export function computeDashboardStats(
   const completedRecords = Object.values(progressMap).filter((p) => p.completed);
   const completedLessonIds = new Set(completedRecords.map((p) => p.lessonId));
 
-  // Count words from completed lessons plus explicitly reviewed words in vocabMap
   const learnedWordIds = new Set<string>();
   for (const lesson of lessons) {
     if (completedLessonIds.has(lesson.id)) {
@@ -277,10 +271,6 @@ export function computeDashboardStats(
   };
 }
 
-/**
- * Generates an intelligent AI Teacher study recommendation that avoids repeating
- * completed lessons, identifies weakest skills, and suggests the next unlocked stage.
- */
 export function generateTutorRecommendation(
   profile: StudentProfile,
   lessons: LessonModule[],
@@ -288,11 +278,9 @@ export function generateTutorRecommendation(
   vocabMap: Record<string, VocabProgressRecord>,
   assessments: AssessmentReport[]
 ): AiTutorRecommendation {
-  const targetLang = profile.targetLanguage;
-  const placedLevel = targetLang === 'english' ? profile.englishLevel : profile.arabicLevel;
-  const langLessons = getLessonsForLanguage(lessons, targetLang);
+  const placedLevel = profile.englishLevel;
+  const langLessons = getLessonsForLanguage(lessons, 'english');
 
-  // Pick first unlocked, uncompleted lesson (never repeat completed lessons)
   const nextLesson =
     langLessons.find((l) => {
       const prog = progressMap[l.id];
@@ -303,20 +291,20 @@ export function generateTutorRecommendation(
     null;
 
   const latestAssessment = [...assessments]
-    .filter((a) => a.language === targetLang)
+    .filter((a) => a.language === 'english')
     .sort((a, b) => b.createdAtIso.localeCompare(a.createdAtIso))[0];
 
-  let weakestSkill = 'Grammar & Everyday Communication';
+  let weakestSkill = 'Grammar & Everyday Speaking';
   if (latestAssessment && latestAssessment.weakAreas.length > 0) {
     weakestSkill = latestAssessment.weakAreas[0];
   } else {
-    const langProgress = Object.values(progressMap).filter((p) => p.language === targetLang && p.completed);
+    const langProgress = Object.values(progressMap).filter((p) => p.language === 'english' && p.completed);
     if (langProgress.length > 0) {
       const avgQuiz = langProgress.reduce((s, p) => s + p.quizScore, 0) / langProgress.length;
       const avgWrite =
         langProgress.reduce((s, p) => s + (p.writingScore > 0 ? p.writingScore : p.quizScore), 0) /
         langProgress.length;
-      weakestSkill = avgWrite < avgQuiz ? 'Writing Practice' : 'Listening & Comprehension';
+      weakestSkill = avgWrite < avgQuiz ? 'Writing Practice' : 'Listening & Speaking';
     }
   }
 
@@ -336,30 +324,22 @@ export function generateTutorRecommendation(
 
   const guidance =
     nextLesson && !nextCompleted
-      ? `Focus on ${weakestSkill}. Complete "${nextLesson.title}" and pass its quiz (70%+) to build lasting fluency in ${targetLang === 'arabic' ? 'Arabic' : 'English'}.`
-      : `Great progress on all published ${targetLang === 'arabic' ? 'Arabic' : 'English'} stages! Practice real-life dialogues in Conversation mode while new Owner stages arrive.`;
-
-  const somaliGuidance =
-    nextLesson && !nextCompleted
-      ? `Diiradda saar ${weakestSkill}. Dhammaystir casharka "${nextLesson.title}" oo ku baas imtixaanka (70%+) si aad u xoojiso xirfaddaada.`
-      : `Hambalyo! Waad dhammaysay casharrada hadda jira. Ku celceli wadahadalka maalinlaha ah inta Owner-ku soo gelinayo heerar cusub.`;
+      ? `Focus on ${weakestSkill}. Complete "${nextLesson.title}" and pass its quiz (70%+) to build lasting English fluency.`
+      : 'Great progress on all published stages! Practice live 1-on-1 speaking in Partner Talk while new stages arrive.';
 
   return {
     nextLesson,
     weakestSkill,
     headline,
     guidance,
-    somaliGuidance,
     unlearnedVocabCount,
   };
 }
 
-/**
- * Sanitizes StudentProfile payload to match firestore.rules and firebase-blueprint.json bounds.
- */
 export function sanitizeProfileBounds(profile: StudentProfile): StudentProfile {
   return {
     ...profile,
+    targetLanguage: 'english',
     fullName: (profile.fullName || 'Learner').trim().slice(0, 120),
     email: (profile.email || '').trim().slice(0, 200),
     goals: profile.goals.slice(0, 6).map((g) => g.trim().slice(0, 80)),
@@ -381,6 +361,9 @@ export function sanitizeProfileBounds(profile: StudentProfile): StudentProfile {
       : 'active',
     xpPoints: Math.max(0, Math.min(5000000, Math.round(profile.xpPoints ?? 0))),
     badges: Array.isArray(profile.badges) ? profile.badges.slice(0, 40).map((b) => String(b).slice(0, 64)) : [],
+    completedRoadmapStepIds: Array.isArray(profile.completedRoadmapStepIds)
+      ? profile.completedRoadmapStepIds.slice(0, 80).map((s) => String(s).slice(0, 64))
+      : [],
     blockedUserIds: Array.isArray(profile.blockedUserIds)
       ? profile.blockedUserIds
           .slice(0, 100)

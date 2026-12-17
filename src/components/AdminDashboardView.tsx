@@ -22,7 +22,6 @@ import {
   adminRefundTransaction,
   adminToggleCertificateRevoke,
   deleteAdminCatalogLesson,
-  EVC_MERCHANT_PHONE,
   fetchAdminOverview,
   resolveEvcPaymentRequest,
   saveAdminCatalogLesson,
@@ -44,7 +43,6 @@ import type {
   PlatformAnnouncement,
   PlatformPricingConfig,
   SafetyReport,
-  TargetLanguage,
 } from '../types/lingua';
 
 interface AdminDashboardViewProps {
@@ -84,9 +82,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [annBody, setAnnBody] = useState('');
   const [annCategory, setAnnCategory] = useState<'course' | 'exam' | 'community' | 'billing'>('course');
 
-  // Rich Owner Lesson & Roadmap Publisher
+  // Streamlined English Lesson & Roadmap Publisher
   const [editingLessonId, setEditingLessonId] = useState('');
-  const [catLang, setCatLang] = useState<TargetLanguage>('english');
   const [catLevel, setCatLevel] = useState<CefrLevel>('A2');
   const [catStageOrder, setCatStageOrder] = useState('2');
   const [catDuration, setCatDuration] = useState('15');
@@ -95,7 +92,6 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [catSubtitle, setCatSubtitle] = useState('');
   const [catGrammarTopic, setCatGrammarTopic] = useState('');
   const [catSummary, setCatSummary] = useState('');
-  const [catSomaliExp, setCatSomaliExp] = useState('');
   const [catExample, setCatExample] = useState('');
   const [catExampleSomali, setCatExampleSomali] = useState('');
   const [catVocabWord, setCatVocabWord] = useState('');
@@ -125,7 +121,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       setFreeQuota(String(data.pricing.freeDailyAiLimit));
       setProQuota(String(data.pricing.proDailyAiLimit));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load Owner & Admin console.');
+      setError(err instanceof Error ? err.message : 'Unable to load Owner Studio.');
     } finally {
       setLoading(false);
     }
@@ -141,7 +137,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       await resolveEvcPaymentRequest({ requestId, decision });
       setActionMsg(
         decision === 'approved'
-          ? 'EVC Plus payment approved — Pro membership activated & revenue recorded!'
+          ? 'EVC Plus payment approved: Pro membership activated & revenue recorded!'
           : 'EVC Plus request marked as rejected.'
       );
       await refreshData();
@@ -227,7 +223,6 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
   const resetLessonForm = () => {
     setEditingLessonId('');
-    setCatLang('english');
     setCatLevel('A2');
     setCatStageOrder('2');
     setCatDuration('15');
@@ -236,7 +231,6 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     setCatSubtitle('');
     setCatGrammarTopic('');
     setCatSummary('');
-    setCatSomaliExp('');
     setCatExample('');
     setCatExampleSomali('');
     setCatVocabWord('');
@@ -248,7 +242,6 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
   const handleLoadLessonForEdit = (lesson: CatalogLessonRecord) => {
     setEditingLessonId(lesson.lessonId);
-    setCatLang(lesson.language);
     setCatLevel(lesson.cefrLevel);
     setCatStageOrder(String(lesson.stageOrder ?? 2));
     setCatDuration(String(lesson.durationMinutes ?? 15));
@@ -257,7 +250,6 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     setCatSubtitle(lesson.subtitle);
     setCatGrammarTopic(lesson.grammarTopic);
     setCatSummary(lesson.grammarSummary);
-    setCatSomaliExp(lesson.somaliExplanation);
     setCatExample(lesson.exampleSentence ?? '');
     setCatExampleSomali(lesson.somaliTranslation ?? '');
     setCatVocabWord(lesson.vocabularyItems?.[0]?.word ?? '');
@@ -270,23 +262,22 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const handlePublishCatalogLesson = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!catTitle.trim() || !catSummary.trim()) {
-      setError('Enter a lesson title and grammar/lesson summary.');
+      setError('Enter a lesson title and grammar pattern summary.');
       return;
     }
     const lessonId =
       editingLessonId ||
-      `owner_${catLang}_${catLevel.toLowerCase()}_${Date.now().toString().slice(-6)}`;
+      `owner_en_${catLevel.toLowerCase()}_${Date.now().toString().slice(-6)}`;
 
     const vocabularyItems =
       catVocabWord.trim() && catVocabMeaning.trim()
         ? [
             {
               word: catVocabWord.trim(),
-              partOfSpeech: catLang === 'arabic' ? 'اِسْمٌ / فِعْلٌ' : 'key term',
-              phoneticOrTashkeel: catVocabWord.trim(),
+              partOfSpeech: 'key term',
+              phonetic: catVocabWord.trim(),
               somaliMeaning: catVocabMeaning.trim(),
               exampleSentence: catExample.trim() || catVocabWord.trim(),
-              somaliTranslation: catExampleSomali.trim() || catVocabMeaning.trim(),
             },
           ]
         : [];
@@ -303,24 +294,21 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 'None of the above',
               ],
               correctIndex: 0,
-              explanationSomali: catSomaliExp.trim() || catSummary.trim(),
-              explanationEnglish: catSummary.trim(),
             },
           ]
         : [];
 
     const lesson: CatalogLessonRecord = {
       lessonId,
-      language: catLang,
+      language: 'english',
       cefrLevel: catLevel,
       stageOrder: Math.max(1, Number(catStageOrder) || 2),
       durationMinutes: Math.max(5, Number(catDuration) || 15),
       proOnly: catProOnly,
       title: catTitle.trim(),
-      subtitle: catSubtitle.trim() || `${catLang === 'arabic' ? 'Arabic' : 'English'} · Level ${catLevel}`,
+      subtitle: catSubtitle.trim() || `English · Level ${catLevel}`,
       grammarTopic: catGrammarTopic.trim() || 'Core Lesson Pattern',
       grammarSummary: catSummary.trim(),
-      somaliExplanation: catSomaliExp.trim() || catSummary.trim(),
       exampleSentence: catExample.trim(),
       somaliTranslation: catExampleSomali.trim(),
       vocabularyItems,
@@ -396,18 +384,19 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
   const pendingEvcCount =
     overview?.evcRequests?.filter((r) => r.status === 'pending').length ?? 0;
+  const evcMerchantDisplay = overview?.evcMerchantNumber || '+252 61 ••• •480';
 
   if (loading && !overview) {
     return (
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center text-sm text-slate-500">
-        Loading Owner &amp; Admin Studio...
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center text-sm font-semibold text-slate-500">
+        Loading Owner Studio...
       </div>
     );
   }
 
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl border border-indigo-200 dark:border-indigo-500/35 bg-gradient-to-r from-slate-900 via-indigo-950 to-violet-950 p-6 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg">
+      <div className="rounded-2xl border-2 border-blue-400/40 bg-gradient-to-r from-blue-900 via-slate-900 to-red-900 p-6 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg">
         <div>
           <div className="text-xs font-extrabold uppercase tracking-wider text-amber-400">
             Owner Free Pro &amp; Management Console
@@ -415,8 +404,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           <h2 className="mt-1 font-display text-2xl font-extrabold text-white">
             Owner Studio · {adminEmail}
           </h2>
-          <p className="text-xs sm:text-sm text-slate-300 mt-1">
-            Publish interactive Academy &amp; Roadmap lessons, verify EVC Plus ({EVC_MERCHANT_PHONE}) requests, and adjust $5 / $50 pricing anytime.
+          <p className="text-xs sm:text-sm font-medium text-slate-200 mt-1">
+            Publish interactive English Academy &amp; Roadmap stages, verify EVC Plus ({evcMerchantDisplay}) requests, and configure $5 / $50 pricing anytime.
           </p>
         </div>
         <button
@@ -429,33 +418,33 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       </div>
 
       {error && (
-        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-600 dark:text-rose-300 font-semibold">
+        <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-4 text-sm text-red-600 dark:text-red-300 font-bold">
           {error}
         </div>
       )}
       {actionMsg && (
-        <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm text-emerald-700 dark:text-emerald-300 flex items-center gap-2 font-semibold">
+        <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm text-emerald-700 dark:text-emerald-300 flex items-center gap-2 font-bold">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>{actionMsg}</span>
         </div>
       )}
 
-      {/* Pending EVC Plus (252611560480) Verification Queue */}
-      <div className="rounded-2xl border border-emerald-300 dark:border-emerald-500/35 bg-white dark:bg-slate-900/80 p-6 shadow-sm space-y-4">
+      {/* Pending EVC Plus Verification Queue */}
+      <div className="rounded-2xl border-2 border-emerald-400/40 bg-white dark:bg-slate-900/85 p-6 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Clock className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
             <h3 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
-              EVC Plus ({EVC_MERCHANT_PHONE}) Verification Queue ({pendingEvcCount} pending)
+              EVC Plus ({evcMerchantDisplay}) Verification Queue ({pendingEvcCount} pending)
             </h3>
           </div>
-          <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
-            Pro only activates after you verify EVC SMS &amp; approve
+          <span className="text-xs font-extrabold text-slate-500 dark:text-slate-400">
+            Pro activates only after you verify EVC SMS &amp; approve
           </span>
         </div>
 
         {(overview?.evcRequests ?? []).length === 0 ? (
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
             No EVC Plus payment requests submitted yet.
           </p>
         ) : (
@@ -494,7 +483,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     <button
                       type="button"
                       onClick={() => handleResolveEvc(reqItem.id, 'rejected')}
-                      className="whitespace-nowrap inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold"
+                      className="whitespace-nowrap inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold"
                     >
                       <XCircle className="w-3.5 h-3.5" />
                       <span>Reject</span>
@@ -503,7 +492,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 ) : (
                   <span
                     className={`text-xs font-extrabold uppercase ${
-                      reqItem.status === 'approved' ? 'text-emerald-600' : 'text-rose-500'
+                      reqItem.status === 'approved' ? 'text-emerald-600' : 'text-red-500'
                     }`}
                   >
                     {reqItem.status}
@@ -515,20 +504,20 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         )}
       </div>
 
-      {/* Owner Lesson & Roadmap Publisher */}
-      <div className="rounded-2xl border border-indigo-200 dark:border-indigo-500/35 bg-white dark:bg-slate-900/80 p-6 shadow-sm space-y-5">
+      {/* Owner English Lesson & Roadmap Publisher */}
+      <div className="rounded-2xl border-2 border-blue-400/35 bg-white dark:bg-slate-900/85 p-6 shadow-sm space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <BookPlus className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+            <BookPlus className="w-5 h-5 text-blue-600 dark:text-blue-400" />
             <h3 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
-              Owner Lesson &amp; Roadmap Publisher
+              Owner English Lesson &amp; Roadmap Publisher
             </h3>
           </div>
           {editingLessonId && (
             <button
               type="button"
               onClick={resetLessonForm}
-              className="text-xs font-bold text-slate-500 hover:text-slate-900 dark:hover:text-white"
+              className="text-xs font-extrabold text-slate-500 hover:text-slate-900 dark:hover:text-white"
             >
               Cancel Edit
             </button>
@@ -536,24 +525,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         </div>
 
         <form onSubmit={handlePublishCatalogLesson} className="space-y-4">
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div>
-              <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Language</label>
-              <select
-                value={catLang}
-                onChange={(e) => setCatLang(e.target.value as TargetLanguage)}
-                className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-sm"
-              >
-                <option value="english">English</option>
-                <option value="arabic">Arabic</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">CEFR Level</label>
+              <label className="block text-xs font-extrabold text-slate-600 dark:text-slate-300 mb-1">CEFR Level</label>
               <select
                 value={catLevel}
                 onChange={(e) => setCatLevel(e.target.value as CefrLevel)}
-                className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-sm"
+                className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-sm font-bold"
               >
                 {(['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as CefrLevel[]).map((lvl) => (
                   <option key={lvl} value={lvl}>{lvl}</option>
@@ -561,7 +539,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Stage Order</label>
+              <label className="block text-xs font-extrabold text-slate-600 dark:text-slate-300 mb-1">Stage Order</label>
               <input
                 type="number"
                 min={1}
@@ -571,7 +549,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Minutes</label>
+              <label className="block text-xs font-extrabold text-slate-600 dark:text-slate-300 mb-1">Minutes</label>
               <input
                 type="number"
                 min={5}
@@ -581,11 +559,11 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">Access</label>
+              <label className="block text-xs font-extrabold text-slate-600 dark:text-slate-300 mb-1">Access</label>
               <select
                 value={catProOnly ? 'pro' : 'free'}
                 onChange={(e) => setCatProOnly(e.target.value === 'pro')}
-                className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-sm"
+                className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-sm font-bold"
               >
                 <option value="free">Free for Everyone</option>
                 <option value="pro">Pro ($5/$50)</option>
@@ -617,36 +595,27 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             />
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <textarea
-              rows={3}
-              value={catSummary}
-              onChange={(e) => setCatSummary(e.target.value)}
-              placeholder="Lesson / Grammar Explanation (English or Arabic)..."
-              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-sm"
-            />
-            <textarea
-              rows={3}
-              value={catSomaliExp}
-              onChange={(e) => setCatSomaliExp(e.target.value)}
-              placeholder="Sharaxaadda Af-Soomaaliga..."
-              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-sm"
-            />
-          </div>
+          <textarea
+            rows={3}
+            value={catSummary}
+            onChange={(e) => setCatSummary(e.target.value)}
+            placeholder="Lesson Pattern & Key Teaching Summary..."
+            className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-sm"
+          />
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <input
               type="text"
               value={catExample}
               onChange={(e) => setCatExample(e.target.value)}
-              placeholder="Example Sentence (English / Arabic)"
+              placeholder="Example Sentence (English)"
               className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-sm"
             />
             <input
               type="text"
               value={catExampleSomali}
               onChange={(e) => setCatExampleSomali(e.target.value)}
-              placeholder="Tarjumidda Af-Soomaaliga"
+              placeholder="Short Somali Phrase Meaning"
               className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-sm"
             />
           </div>
@@ -691,7 +660,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
           <button
             type="submit"
-            className="whitespace-nowrap px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white text-sm font-extrabold shadow-md"
+            className="whitespace-nowrap px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 hover:brightness-110 text-white text-sm font-extrabold shadow-md"
           >
             {editingLessonId ? 'Update Published Lesson' : 'Publish Lesson to Academy & Roadmaps'}
           </button>
@@ -709,8 +678,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
               >
                 <div>
-                  <div className="text-xs font-bold uppercase text-indigo-600 dark:text-indigo-400">
-                    {lesson.language} · {lesson.cefrLevel} · Stage {lesson.stageOrder ?? 2} ·{' '}
+                  <div className="text-xs font-extrabold uppercase text-blue-600 dark:text-sky-400">
+                    English · {lesson.cefrLevel} · Stage {lesson.stageOrder ?? 2} ·{' '}
                     {lesson.proOnly ? 'Pro' : 'Free'} · {lesson.active ? 'Published' : 'Paused'}
                   </div>
                   <div className="text-sm font-extrabold text-slate-900 dark:text-white">
@@ -721,7 +690,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   <button
                     type="button"
                     onClick={() => handleLoadLessonForEdit(lesson)}
-                    className="whitespace-nowrap inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold"
+                    className="whitespace-nowrap inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-bold"
                   >
                     <Edit3 className="w-3 h-3" />
                     <span>Edit</span>
@@ -736,7 +705,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   <button
                     type="button"
                     onClick={() => handleDeleteLesson(lesson.lessonId)}
-                    className="whitespace-nowrap inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-bold"
+                    className="whitespace-nowrap inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-bold"
                   >
                     <Trash2 className="w-3 h-3" />
                     <span>Delete</span>
@@ -752,7 +721,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       {overview && (
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
           <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/75 p-5">
-            <div className="flex items-center justify-between text-xs text-slate-500">
+            <div className="flex items-center justify-between text-xs font-bold text-slate-500">
               <span>Verified Revenue</span>
               <DollarSign className="w-4 h-4 text-emerald-500" />
             </div>
@@ -765,9 +734,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           </div>
 
           <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/75 p-5">
-            <div className="flex items-center justify-between text-xs text-slate-500">
+            <div className="flex items-center justify-between text-xs font-bold text-slate-500">
               <span>MRR / ARR</span>
-              <CreditCard className="w-4 h-4 text-indigo-500" />
+              <CreditCard className="w-4 h-4 text-blue-500" />
             </div>
             <div className="mt-2 font-mono-nums text-2xl font-extrabold text-slate-900 dark:text-white">
               ${overview.analytics.monthlyRecurringRevenueUsd.toFixed(2)}
@@ -778,7 +747,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           </div>
 
           <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/75 p-5">
-            <div className="flex items-center justify-between text-xs text-slate-500">
+            <div className="flex items-center justify-between text-xs font-bold text-slate-500">
               <span>Pro vs Free</span>
               <Users className="w-4 h-4 text-amber-500" />
             </div>
@@ -791,9 +760,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           </div>
 
           <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/75 p-5">
-            <div className="flex items-center justify-between text-xs text-slate-500">
+            <div className="flex items-center justify-between text-xs font-bold text-slate-500">
               <span>Refunded / Failed</span>
-              <RotateCcw className="w-4 h-4 text-rose-500" />
+              <RotateCcw className="w-4 h-4 text-red-500" />
             </div>
             <div className="mt-2 font-mono-nums text-2xl font-extrabold text-slate-900 dark:text-white">
               ${overview.analytics.refundedVolumeUsd.toFixed(2)}
@@ -804,9 +773,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           </div>
 
           <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/75 p-5">
-            <div className="flex items-center justify-between text-xs text-slate-500">
+            <div className="flex items-center justify-between text-xs font-bold text-slate-500">
               <span>AI Token Cost</span>
-              <Activity className="w-4 h-4 text-violet-500" />
+              <Activity className="w-4 h-4 text-blue-500" />
             </div>
             <div className="mt-2 font-mono-nums text-2xl font-extrabold text-slate-900 dark:text-white">
               ${overview.analytics.totalAiCostUsd.toFixed(4)}
@@ -825,7 +794,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/75 p-6 space-y-4"
         >
           <div className="flex items-center gap-2">
-            <Sliders className="w-4 h-4 text-indigo-500" />
+            <Sliders className="w-4 h-4 text-blue-500" />
             <h3 className="font-display font-extrabold text-base text-slate-900 dark:text-white">
               Configurable Pricing ($5 / $50) &amp; AI Quotas
             </h3>
@@ -884,7 +853,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           </div>
           <button
             type="submit"
-            className="whitespace-nowrap px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold shadow-sm"
+            className="whitespace-nowrap px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold shadow-sm"
           >
             Save &amp; Sync Pricing Live
           </button>
@@ -997,7 +966,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/75 p-6 space-y-4"
         >
           <div className="flex items-center gap-2">
-            <Users className="w-4 h-4 text-indigo-500" />
+            <Users className="w-4 h-4 text-blue-500" />
             <h3 className="font-display font-extrabold text-base text-slate-900 dark:text-white">
               Staff &amp; Moderator Roles
             </h3>
@@ -1066,7 +1035,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     <button
                       type="button"
                       onClick={() => handleRefund(tx.id)}
-                      className="whitespace-nowrap shrink-0 px-3 py-1.5 rounded-lg bg-rose-600 text-white font-bold"
+                      className="whitespace-nowrap shrink-0 px-3 py-1.5 rounded-lg bg-red-600 text-white font-bold"
                     >
                       Refund
                     </button>
@@ -1079,7 +1048,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/75 p-6">
           <div className="flex items-center gap-2 mb-4">
-            <ShieldAlert className="w-4 h-4 text-rose-500" />
+            <ShieldAlert className="w-4 h-4 text-red-500" />
             <h3 className="font-display font-extrabold text-base text-slate-900 dark:text-white">
               Community Moderation &amp; Certificates
             </h3>
@@ -1104,7 +1073,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       <button
                         type="button"
                         onClick={() => handleModerateReport(rep, 'resolve_hide')}
-                        className="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold"
+                        className="px-2.5 py-1 rounded-lg bg-red-600 text-white font-bold"
                       >
                         Hide
                       </button>
@@ -1126,7 +1095,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               {overview!.certificates.slice(0, 6).map((c) => (
                 <div key={c.certId} className="flex items-center justify-between text-xs">
                   <span>
-                    {c.studentName} · {c.language} {c.cefrLevel} ({c.finalScore}%)
+                    {c.studentName} · English {c.cefrLevel} ({c.finalScore}%)
                   </span>
                   <button
                     type="button"
@@ -1135,7 +1104,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       await refreshData();
                     }}
                     className={`px-2.5 py-1 rounded-lg font-bold ${
-                      c.revoked ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'
+                      c.revoked ? 'bg-emerald-600 text-white' : 'bg-red-600 text-white'
                     }`}
                   >
                     {c.revoked ? 'Restore' : 'Revoke'}

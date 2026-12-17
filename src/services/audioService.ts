@@ -16,7 +16,7 @@ export function stopSpeaking(): void {
 
 export function speakWithBrowserSynthesis(
   text: string,
-  language: TargetLanguage,
+  _language: TargetLanguage = 'english',
   playbackRate?: number
 ): Promise<void> {
   return new Promise((resolve) => {
@@ -26,13 +26,11 @@ export function speakWithBrowserSynthesis(
     }
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = language === 'arabic' ? 'ar-SA' : 'en-US';
-    utterance.rate = playbackRate ?? (language === 'arabic' ? 0.88 : 0.95);
+    utterance.lang = 'en-US';
+    utterance.rate = playbackRate ?? 0.95;
 
     const voices = window.speechSynthesis.getVoices();
-    const preferred = voices.find((v) =>
-      language === 'arabic' ? v.lang.startsWith('ar') : v.lang === 'en-US' || v.lang.startsWith('en')
-    );
+    const preferred = voices.find((v) => v.lang === 'en-US' || v.lang.startsWith('en'));
     if (preferred) {
       utterance.voice = preferred;
     }
@@ -57,12 +55,12 @@ export function speakWithBrowserSynthesis(
 }
 
 /**
- * Plays natural American English or Modern Standard Arabic pronunciation.
+ * Plays natural American English pronunciation.
  * Supports adjustable playback speed (0.75x to 1.25x) for Listening Academy.
  */
 export async function speakText(
   text: string,
-  language: TargetLanguage,
+  language: TargetLanguage = 'english',
   playbackRate = 1.0
 ): Promise<{ provider: 'gemini-tts' | 'browser-tts' }> {
   stopSpeaking();
@@ -85,7 +83,7 @@ export async function speakText(
       const res = await fetch('/api/ai/tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: cleanText, language }),
+        body: JSON.stringify({ text: cleanText, language: 'english' }),
       });
       if (res.ok) {
         const data = (await res.json()) as { audioBase64?: string };
@@ -113,10 +111,10 @@ export interface SpeechCaptureController {
 
 /**
  * Captures student voice using Web Speech API (instant on Android Chrome/Edge)
- * or MediaRecorder -> Gemini 3.5 Transcribe when SpeechRecognition isn't available.
+ * or MediaRecorder -> Gemini Transcribe when SpeechRecognition isn't available.
  */
 export function startVoiceCapture(
-  language: TargetLanguage,
+  _language: TargetLanguage,
   onTranscript: (text: string) => void,
   onError: (message: string) => void,
   onEnded: () => void
@@ -147,7 +145,7 @@ export function startVoiceCapture(
   const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
   if (SpeechRec) {
     const recognition = new SpeechRec();
-    recognition.lang = language === 'arabic' ? 'ar-SA' : 'en-US';
+    recognition.lang = 'en-US';
     recognition.interimResults = false;
     recognition.maxAlternatives = 1;
     let settled = false;
@@ -218,7 +216,7 @@ export function startVoiceCapture(
                 body: JSON.stringify({
                   audioBase64: base64,
                   mimeType: blob.type || 'audio/webm',
-                  language,
+                  language: 'english',
                 }),
               });
               const json = (await res.json()) as { transcript?: string; error?: string };

@@ -17,7 +17,22 @@ import type {
 } from '../src/types/lingua';
 import { DEFAULT_PRICING_CONFIG } from '../src/utils/subscriptionEngine';
 
-export const EVC_MERCHANT_NUMBER = '252611560480';
+export const EVC_MERCHANT_NUMBER = (process.env.EVC_MERCHANT_PHONE || '252611560480').replace(/[^0-9]/g, '');
+
+export interface EvcCheckoutIntent {
+  intentId: string;
+  userId: string;
+  userEmail: string;
+  plan: 'monthly' | 'annual';
+  amountUsd: number;
+  senderPhone: string;
+  maskedMerchantPhone: string;
+  revealedAtIso?: string;
+  nonce?: string;
+  consumed: boolean;
+  expiresAtMs: number;
+  createdAtIso: string;
+}
 
 export interface UserEntitlement {
   userId: string;
@@ -42,6 +57,7 @@ export interface PlatformLedgerState {
   entitlements: Record<string, UserEntitlement>;
   transactions: TransactionRecord[];
   evcRequests: EvcPaymentRequest[];
+  evcIntents: Record<string, EvcCheckoutIntent>;
   catalogLessons: CatalogLessonRecord[];
   aiUsageLogs: AiUsageLogEntry[];
   dailyQuota: Record<string, number>;
@@ -60,6 +76,7 @@ function createInitialLedger(): PlatformLedgerState {
     entitlements: {},
     transactions: [],
     evcRequests: [],
+    evcIntents: {},
     catalogLessons: [],
     aiUsageLogs: [],
     dailyQuota: {},
@@ -92,6 +109,7 @@ export function loadLedger(): PlatformLedgerState {
         ...parsed,
         pricing: mergedPricing,
         evcRequests: Array.isArray(parsed.evcRequests) ? parsed.evcRequests : [],
+        evcIntents: parsed.evcIntents && typeof parsed.evcIntents === 'object' ? parsed.evcIntents : {},
         catalogLessons: Array.isArray(parsed.catalogLessons) ? parsed.catalogLessons : [],
       };
       return memoryLedger;

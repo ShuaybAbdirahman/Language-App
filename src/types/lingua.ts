@@ -1,8 +1,8 @@
 export type CefrLevel = 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2';
 
-export type TargetLanguage = 'english' | 'arabic';
+export type CourseTrack = 'beginner' | 'intermediate' | 'advanced';
 
-export type ExplanationLanguage = 'somali' | 'english';
+export type TargetLanguage = 'english';
 
 export type ThemeMode = 'dark' | 'light';
 
@@ -38,15 +38,24 @@ export interface NotificationPreferences {
   streakWarning: boolean;
 }
 
+export interface RoadmapStepTip {
+  id: string;
+  cefrLevel: CefrLevel;
+  stepOrder: number;
+  title: string;
+  actionTask: string;
+  practicalTip: string;
+  accentColor: 'blue' | 'yellow' | 'red' | 'emerald';
+}
+
 export interface StudentProfile {
   uid: string;
   fullName: string;
   email: string;
   targetLanguage: TargetLanguage;
-  explanationLanguage: ExplanationLanguage;
+  selectedTrack?: CourseTrack;
   goals: string[];
   englishLevel: CefrLevel;
-  arabicLevel: CefrLevel;
   streakDays: number;
   totalStudyMinutes: number;
   lessonsCompletedCount: number;
@@ -61,6 +70,7 @@ export interface StudentProfile {
   xpPoints: number;
   badges: string[];
   blockedUserIds: string[];
+  completedRoadmapStepIds?: string[];
   notificationPrefs?: NotificationPreferences;
 }
 
@@ -69,14 +79,12 @@ export interface PlacementQuestion {
   language: TargetLanguage;
   skill: PlacementSkill;
   level: CefrLevel;
-  difficulty: number; // 1 (A1) to 6 (C2)
+  difficulty: number;
   prompt: string;
   passage?: string;
   audioScript?: string;
   options: string[];
   correctIndex: number;
-  explanationSomali: string;
-  explanationEnglish: string;
 }
 
 export interface PlacementAnswer {
@@ -107,17 +115,18 @@ export interface VocabItem {
   lessonId: string;
   word: string;
   partOfSpeech: string;
-  phoneticOrTashkeel: string;
+  phonetic: string;
+  pronunciationGuide?: string;
+  syllables?: string;
   somaliMeaning: string;
   exampleSentence: string;
-  somaliTranslation: string;
   audioText: string;
 }
 
-export interface VerbOrRootEntry {
-  baseOrRoot: string;
-  form2OrPattern: string;
-  form3OrExample: string;
+export interface VerbPatternEntry {
+  baseForm: string;
+  pastForm: string;
+  participleForm: string;
   somaliMeaning: string;
 }
 
@@ -126,8 +135,15 @@ export interface QuizQuestion {
   question: string;
   options: string[];
   correctIndex: number;
-  explanationSomali: string;
-  explanationEnglish: string;
+  studyTip?: string;
+}
+
+export interface DailyLifeSentence {
+  id: string;
+  situation: string;
+  english: string;
+  somali: string;
+  pronunciationTip: string;
 }
 
 export interface LessonModule {
@@ -142,11 +158,11 @@ export interface LessonModule {
   grammarTopic: string;
   grammarSummary: string;
   grammarFormula: string;
-  grammarExplanationSomali: string;
   grammarExamples: { target: string; somali: string }[];
+  dailySentences?: DailyLifeSentence[];
   vocabulary: VocabItem[];
-  verbOrMorphologyTitle: string;
-  verbOrMorphologyEntries: VerbOrRootEntry[];
+  verbTitle: string;
+  verbEntries: VerbPatternEntry[];
   readingTitle: string;
   readingPassage: string;
   readingQuestion: QuizQuestion;
@@ -193,7 +209,6 @@ export interface ConversationMessage {
   role: 'user' | 'assistant';
   content: string;
   correction: string;
-  somaliExplanation: string;
   naturalExpression: string;
   vocabRecommendations?: string[];
   pronunciationFeedback?: string;
@@ -207,7 +222,6 @@ export interface ConversationSession {
   language: TargetLanguage;
   scenario: ConversationScenarioId;
   cefrLevel: CefrLevel;
-  explanationLanguage: ExplanationLanguage;
   title: string;
   messageCount: number;
   lastMessagePreview: string;
@@ -220,7 +234,6 @@ export interface AiTutorRecommendation {
   weakestSkill: string;
   headline: string;
   guidance: string;
-  somaliGuidance: string;
   unlearnedVocabCount: number;
 }
 
@@ -278,6 +291,7 @@ export interface LanguageRoom {
   hostName: string;
   scheduledFor: string;
   status: 'live' | 'scheduled' | 'closed';
+  maxSeats?: number;
   createdAtIso: string;
   updatedAtIso: string;
   activeParticipantsCount?: number;
@@ -309,7 +323,6 @@ export type ExamCategory =
 export interface PlatformExamDefinition {
   id: string;
   title: string;
-  somaliTitle: string;
   category: ExamCategory;
   language: TargetLanguage;
   cefrLevel: CefrLevel;
@@ -339,7 +352,6 @@ export interface LeaderboardEntry {
   uid: string;
   displayName: string;
   englishLevel: CefrLevel;
-  arabicLevel: CefrLevel;
   xpPoints: number;
   streakDays: number;
   badgesCount: number;
@@ -349,7 +361,6 @@ export interface LeaderboardEntry {
 
 export type CommunityCategory =
   | 'english'
-  | 'arabic'
   | 'writing_challenge'
   | 'vocab_competition'
   | 'qa'
@@ -418,23 +429,20 @@ export interface DictionaryEntry {
   language: TargetLanguage;
   word: string;
   partOfSpeech: string;
-  phoneticOrTashkeel: string;
+  phonetic: string;
   somaliMeaning: string;
-  englishOrArabicGloss: string;
+  englishGloss: string;
   exampleSentence: string;
-  somaliTranslation: string;
   cefrLevel: CefrLevel;
 }
 
 export interface AcademicTopic {
   id: string;
   title: string;
-  somaliTitle: string;
   category: 'research_writing' | 'presentations' | 'citations' | 'formal_communication';
   proOnly: boolean;
   summary: string;
-  somaliGuide: string;
-  keyPhrases: { phrase: string; somaliUsage: string }[];
+  keyPhrases: string[];
   sampleParagraph: string;
 }
 
@@ -446,14 +454,12 @@ export interface ListeningTrack {
   proOnly: boolean;
   durationLabel: string;
   transcript: string;
-  somaliSummary: string;
   questions: QuizQuestion[];
 }
 
 export interface BadgeDefinition {
   id: string;
   title: string;
-  somaliTitle: string;
   description: string;
   xpReward: number;
   iconName: 'award' | 'flame' | 'book' | 'mic' | 'globe' | 'shield' | 'sparkles';
@@ -462,10 +468,9 @@ export interface BadgeDefinition {
 export interface CatalogVocabDraft {
   word: string;
   partOfSpeech: string;
-  phoneticOrTashkeel: string;
+  phonetic: string;
   somaliMeaning: string;
   exampleSentence: string;
-  somaliTranslation: string;
 }
 
 export interface CatalogLessonRecord {
@@ -479,13 +484,31 @@ export interface CatalogLessonRecord {
   subtitle: string;
   grammarTopic: string;
   grammarSummary: string;
-  somaliExplanation: string;
   exampleSentence?: string;
   somaliTranslation?: string;
   vocabularyItems?: CatalogVocabDraft[];
   quizQuestions?: QuizQuestion[];
   active: boolean;
   updatedAtIso: string;
+}
+
+export interface EvcCheckoutIntentResponse {
+  intentId: string;
+  intentToken: string;
+  plan: 'monthly' | 'annual';
+  amountUsd: number;
+  senderPhone: string;
+  maskedMerchantPhone: string;
+  expiresAtMs: number;
+}
+
+export interface EvcCheckoutRevealResponse {
+  intentId: string;
+  merchantNumber: string;
+  ussdCode: string;
+  nonce: string;
+  amountUsd: number;
+  expiresAtMs: number;
 }
 
 export interface EvcPaymentRequest {

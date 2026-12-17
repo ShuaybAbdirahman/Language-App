@@ -5,37 +5,33 @@
   :root {
     --font-display: 'Plus Jakarta Sans', 'Nunito', system-ui, -apple-system, sans-serif;
     --font-sans: 'Nunito', system-ui, -apple-system, sans-serif;
-    --font-arabic: 'Noto Sans Arabic', 'Cairo', 'Amiri', system-ui, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, monospace;
   }
 
   body {
     font-family: var(--font-sans);
     font-size: 16px;
-    line-height: 1.65;
+    font-weight: 600;
+    line-height: 1.6;
     overflow-x: hidden;
   }
 
   h1, h2, h3, h4, .font-display {
     font-family: var(--font-display);
-    letter-spacing: -0.015em;
+    font-weight: 800;
+    letter-spacing: -0.02em;
   }
 
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]) {
     cursor: pointer;
-    transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease, background-color 180ms ease, border-color 180ms ease;
+    transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease, background-color 180ms ease, border-color 180ms ease, filter 180ms ease;
   }
 
   button:not(:disabled):active,
   [role="button"]:not([aria-disabled="true"]):active {
     transform: scale(0.97);
   }
-}
-
-.font-arabic {
-  font-family: var(--font-arabic);
-  line-height: 1.95;
 }
 
 .font-mono-nums {

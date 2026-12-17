@@ -33,7 +33,6 @@ import { speakText } from '../services/audioService';
 import type {
   LearningCalendarEvent,
   StudentProfile,
-  TargetLanguage,
 } from '../types/lingua';
 
 type ToolSubTab =
@@ -67,17 +66,14 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
   const [subTab, setSubTab] = useState<ToolSubTab>(initialSubTab);
   const isPro = profile.subscriptionTier === 'pro' && profile.subscriptionStatus === 'active';
 
-  // Dictionary & Word of the Day
-  const [dictLang, setDictLang] = useState<'all' | TargetLanguage>('all');
+  // Dictionary & Word of the Day (English only)
   const [dictSearch, setDictSearch] = useState('');
   const allDict = useMemo(() => getIntegratedDictionary(), []);
   const wotdEn = useMemo(() => getWordOfTheDay('english'), []);
-  const wotdAr = useMemo(() => getWordOfTheDay('arabic'), []);
   const filteredDict = useMemo(() => {
     const q = dictSearch.trim().toLowerCase();
     return allDict
       .filter((entry) => {
-        if (dictLang !== 'all' && entry.language !== dictLang) return false;
         if (!q) return true;
         return (
           entry.word.toLowerCase().includes(q) ||
@@ -86,10 +82,9 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
         );
       })
       .slice(0, 30);
-  }, [allDict, dictLang, dictSearch]);
+  }, [allDict, dictSearch]);
 
-  // AI Writing Assistant
-  const [writeLang, setWriteLang] = useState<TargetLanguage>(profile.targetLanguage);
+  // AI Writing Studio
   const [writeText, setWriteText] = useState('');
   const [writeLoading, setWriteLoading] = useState(false);
   const [writeGrade, setWriteGrade] = useState<AiTutorGradeResponse | null>(null);
@@ -109,7 +104,7 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
   const [showTranscriptId, setShowTranscriptId] = useState<string | null>(null);
   const [listeningAns, setListeningAns] = useState<Record<string, number>>({});
 
-  // Debate Academy
+  // Debate Studio
   const [selectedDebateId, setSelectedDebateId] = useState(DEBATE_PROMPTS[0].id);
   const [debateArg, setDebateArg] = useState('');
   const [debateLoading, setDebateLoading] = useState(false);
@@ -119,7 +114,6 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
   // Personal Learning Calendar
   const [calTitle, setCalTitle] = useState('');
   const [calCat, setCalCat] = useState<'lesson' | 'exam' | 'room' | 'custom'>('lesson');
-  const [calLang, setCalLang] = useState<TargetLanguage>(profile.targetLanguage);
   const [calDate, setCalDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [calTime, setCalTime] = useState('19:00');
 
@@ -129,9 +123,8 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
     setWriteLoading(true);
     try {
       const res = await gradeWritingWithAi({
-        language: writeLang,
-        cefrLevel: writeLang === 'arabic' ? profile.arabicLevel : profile.englishLevel,
-        explanationLanguage: profile.explanationLanguage,
+        language: 'english',
+        cefrLevel: profile.englishLevel,
         lessonTitle: 'AI Writing Assistant Studio',
         promptText: 'Evaluate clarity, grammar accuracy, flow, and natural vocabulary.',
         submission: writeText,
@@ -151,10 +144,9 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
     setReadingLoading(true);
     try {
       const res = await evaluateReadingSummary({
-        language: profile.targetLanguage,
+        language: 'english',
         passage: readingPassage,
         summaryAttempt: readingSummary,
-        explanationLanguage: profile.explanationLanguage,
       });
       setReadingFeedback(res);
     } catch (err) {
@@ -175,15 +167,14 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
     setDebateLoading(true);
     try {
       const res = await submitDebateArgument({
-        language: topicObj.language,
+        language: 'english',
         topic: topicObj.title,
         argument: debateArg,
-        explanationLanguage: profile.explanationLanguage,
-        cefrLevel: topicObj.language === 'arabic' ? profile.arabicLevel : profile.englishLevel,
+        cefrLevel: profile.englishLevel,
       });
       setDebateResp(res);
     } catch (err) {
-      setDebateErr(err instanceof Error ? err.message : 'Unable to reach Debate Academy.');
+      setDebateErr(err instanceof Error ? err.message : 'Unable to reach Debate Studio.');
     } finally {
       setDebateLoading(false);
     }
@@ -197,7 +188,7 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
       eventId: `cal_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       title: calTitle.trim().slice(0, 140),
       category: calCat,
-      language: calLang,
+      language: 'english',
       scheduledDate: calDate,
       scheduledTime: calTime,
       completed: false,
@@ -228,9 +219,9 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
               key={t.id}
               type="button"
               onClick={() => setSubTab(t.id)}
-              className={`min-h-[42px] px-3.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-2 border transition-all whitespace-nowrap shrink-0 ${
+              className={`min-h-[42px] px-3.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-2 border-2 transition-all whitespace-nowrap shrink-0 ${
                 active
-                  ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white border-blue-500 shadow-sm'
+                  ? 'bg-gradient-to-r from-blue-600 to-sky-500 text-white border-blue-500 shadow-sm'
                   : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
               }`}
             >
@@ -244,71 +235,42 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
       {/* 1. Integrated Dictionary & Word of the Day */}
       {subTab === 'dictionary' && (
         <div className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {[
-              { label: 'English Word of the Day', entry: wotdEn, lang: 'english' as const },
-              { label: 'Arabic Word of the Day', entry: wotdAr, lang: 'arabic' as const },
-            ].map(({ label, entry, lang }) => (
-              <div
-                key={entry.id}
-                className="rounded-3xl bg-gradient-to-br from-slate-900 to-indigo-950 text-white p-6 space-y-2"
+          <div className="rounded-3xl bg-gradient-to-r from-blue-700 via-slate-900 to-red-700 text-white p-6 space-y-2 border-2 border-amber-400/40 shadow-md">
+            <div className="flex items-center justify-between text-xs font-extrabold text-amber-300">
+              <span>English Word of the Day</span>
+              <span>CEFR {wotdEn.cefrLevel}</span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <div className="font-display text-2xl sm:text-3xl font-extrabold">{wotdEn.word}</div>
+              <button
+                type="button"
+                onClick={() => speakText(wotdEn.word, 'english')}
+                aria-label={`Pronounce ${wotdEn.word}`}
+                className="min-h-[40px] px-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
               >
-                <div className="flex items-center justify-between text-xs font-bold text-amber-300">
-                  <span>{label}</span>
-                  <span>CEFR {entry.cefrLevel}</span>
-                </div>
-                <div className="flex items-center justify-between gap-3">
-                  <div
-                    dir={lang === 'arabic' ? 'rtl' : 'ltr'}
-                    className="text-2xl font-extrabold"
-                  >
-                    {entry.word}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => speakText(entry.word, lang)}
-                    aria-label={`Pronounce ${entry.word}`}
-                    className="min-h-[40px] min-w-[40px] rounded-xl bg-white/15 hover:bg-white/25 flex items-center justify-center"
-                  >
-                    <Volume2 className="w-4 h-4" />
-                  </button>
-                </div>
-                <div className="text-xs text-indigo-200">
-                  {entry.partOfSpeech} · {entry.phoneticOrTashkeel}
-                </div>
-                <div className="text-sm font-semibold text-amber-200">
-                  Somali: {entry.somaliMeaning}
-                </div>
-                <p
-                  dir={lang === 'arabic' ? 'rtl' : 'ltr'}
-                  className="text-xs text-slate-200 pt-2 border-t border-white/15"
-                >
-                  {entry.exampleSentence}
-                </p>
-                <p className="text-xs text-slate-300">{entry.somaliTranslation}</p>
-              </div>
-            ))}
+                <Volume2 className="w-4 h-4" />
+                <span>Hear Word</span>
+              </button>
+            </div>
+            <div className="text-xs font-mono-nums text-blue-200">
+              {wotdEn.partOfSpeech} · {wotdEn.phonetic}
+            </div>
+            <div className="text-sm font-extrabold text-amber-300">
+              Somali: {wotdEn.somaliMeaning}
+            </div>
+            <p className="text-xs text-slate-100 pt-2 border-t border-white/15">
+              {wotdEn.exampleSentence}
+            </p>
           </div>
 
-          <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4">
-            <div className="flex flex-col sm:flex-row gap-3">
-              <input
-                type="text"
-                value={dictSearch}
-                onChange={(e) => setDictSearch(e.target.value)}
-                placeholder="Search English, Arabic, or Somali meaning..."
-                className="flex-1 min-h-[44px] rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 px-3.5 text-sm"
-              />
-              <select
-                value={dictLang}
-                onChange={(e) => setDictLang(e.target.value as 'all' | TargetLanguage)}
-                className="min-h-[44px] rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 px-3.5 text-xs font-bold"
-              >
-                <option value="all">English + Arabic Dictionary</option>
-                <option value="english">English–Somali</option>
-                <option value="arabic">Arabic–Somali</option>
-              </select>
-            </div>
+          <div className="rounded-3xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 p-6 space-y-4">
+            <input
+              type="text"
+              value={dictSearch}
+              onChange={(e) => setDictSearch(e.target.value)}
+              placeholder="Search English words or Somali meaning..."
+              className="w-full min-h-[44px] rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 px-3.5 text-sm font-medium"
+            />
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {filteredDict.map((item) => (
                 <div
@@ -316,15 +278,12 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
                   className="rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-4 space-y-1.5"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span
-                      dir={item.language === 'arabic' ? 'rtl' : 'ltr'}
-                      className="text-base font-extrabold text-slate-900 dark:text-white"
-                    >
+                    <span className="font-display text-base font-extrabold text-slate-900 dark:text-white">
                       {item.word}
                     </span>
                     <button
                       type="button"
-                      onClick={() => speakText(item.word, item.language)}
+                      onClick={() => speakText(item.word, 'english')}
                       aria-label={`Play ${item.word}`}
                       className="min-h-[36px] min-w-[36px] rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 flex items-center justify-center text-blue-600 dark:text-blue-400"
                     >
@@ -332,17 +291,12 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
                     </button>
                   </div>
                   <div className="text-xs text-slate-500 dark:text-slate-400">
-                    {item.partOfSpeech} · {item.phoneticOrTashkeel} · {item.cefrLevel}
+                    {item.partOfSpeech} · {item.phonetic} · {item.cefrLevel}
                   </div>
-                  <div className="text-xs font-bold text-amber-700 dark:text-amber-300">
+                  <div className="text-xs font-extrabold text-amber-600 dark:text-amber-300">
                     Somali: {item.somaliMeaning}
                   </div>
-                  <p
-                    dir={item.language === 'arabic' ? 'rtl' : 'ltr'}
-                    className="text-xs text-slate-700 dark:text-slate-300"
-                  >
-                    {item.exampleSentence}
-                  </p>
+                  <p className="text-xs text-slate-700 dark:text-slate-300">{item.exampleSentence}</p>
                 </div>
               ))}
             </div>
@@ -353,8 +307,8 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
       {/* 2. Listening Academy */}
       {subTab === 'listening' && (
         <div className="space-y-5">
-          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="text-sm font-bold text-slate-900 dark:text-white">
+          <div className="rounded-2xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="font-display text-sm font-extrabold text-slate-900 dark:text-white">
               Listening Academy Speed Control
             </div>
             <div className="flex items-center gap-2">
@@ -363,7 +317,7 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
                   key={spd}
                   type="button"
                   onClick={() => setPlaybackSpeed(spd)}
-                  className={`min-h-[36px] px-3 rounded-xl text-xs font-mono-nums font-bold border ${
+                  className={`min-h-[36px] px-3 rounded-xl text-xs font-mono-nums font-extrabold border-2 ${
                     playbackSpeed === spd
                       ? 'bg-blue-600 text-white border-blue-500'
                       : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
@@ -381,17 +335,14 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
             return (
               <div
                 key={track.id}
-                className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4"
+                className="rounded-3xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 p-6 space-y-4"
               >
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <div className="text-xs font-bold text-blue-600 dark:text-blue-400 uppercase">
-                      {track.language} · {track.cefrLevel} · {track.durationLabel}
+                    <div className="text-xs font-extrabold text-blue-600 dark:text-blue-400 uppercase">
+                      English · {track.cefrLevel} · {track.durationLabel}
                     </div>
-                    <h3
-                      dir={track.language === 'arabic' ? 'rtl' : 'ltr'}
-                      className="mt-1 text-base font-extrabold text-slate-900 dark:text-white"
-                    >
+                    <h3 className="mt-1 font-display text-base font-extrabold text-slate-900 dark:text-white">
                       {track.title}
                     </h3>
                   </div>
@@ -399,7 +350,7 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
                     <button
                       type="button"
                       onClick={onOpenUpgrade}
-                      className="min-h-[42px] px-4 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-xs font-bold flex items-center gap-1.5"
+                      className="min-h-[42px] px-4 rounded-xl bg-amber-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap shrink-0"
                     >
                       <Lock className="w-3.5 h-3.5" />
                       <span>Pro Track</span>
@@ -408,8 +359,8 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => speakText(track.transcript, track.language, playbackSpeed)}
-                        className="min-h-[42px] px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center gap-2"
+                        onClick={() => speakText(track.transcript, 'english', playbackSpeed)}
+                        className="min-h-[42px] px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold flex items-center gap-2 whitespace-nowrap"
                       >
                         <Volume2 className="w-4 h-4" />
                         <span>Play Audio ({playbackSpeed}x)</span>
@@ -417,7 +368,7 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setShowTranscriptId(showScript ? null : track.id)}
-                        className="min-h-[42px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold"
+                        className="min-h-[42px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-extrabold whitespace-nowrap"
                       >
                         {showScript ? 'Hide Transcript' : 'Transcript'}
                       </button>
@@ -426,21 +377,15 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
                 </div>
 
                 {!locked && showScript && (
-                  <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-4 space-y-2 text-sm">
-                    <p dir={track.language === 'arabic' ? 'rtl' : 'ltr'}>{track.transcript}</p>
-                    <p className="text-xs text-amber-700 dark:text-amber-300">
-                      Somali Summary: {track.somaliSummary}
-                    </p>
+                  <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-4 text-sm font-medium">
+                    <p>{track.transcript}</p>
                   </div>
                 )}
 
                 {!locked &&
                   track.questions.map((q) => (
                     <div key={q.id} className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
-                      <div
-                        dir={track.language === 'arabic' ? 'rtl' : 'ltr'}
-                        className="text-sm font-bold text-slate-900 dark:text-white"
-                      >
+                      <div className="text-sm font-extrabold text-slate-900 dark:text-white">
                         {q.question}
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -457,18 +402,13 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
                               key={opt}
                               type="button"
                               onClick={() => setListeningAns((prev) => ({ ...prev, [q.id]: idx }))}
-                              className={`min-h-[42px] px-3 py-2 rounded-xl border text-xs font-semibold text-left ${cls}`}
+                              className={`min-h-[42px] px-3 py-2 rounded-xl border-2 text-xs font-bold text-left ${cls}`}
                             >
-                              <span dir={track.language === 'arabic' ? 'rtl' : 'ltr'}>{opt}</span>
+                              {opt}
                             </button>
                           );
                         })}
                       </div>
-                      {listeningAns[q.id] !== undefined && (
-                        <p className="text-xs text-slate-600 dark:text-slate-300">
-                          {profile.explanationLanguage === 'somali' ? q.explanationSomali : q.explanationEnglish}
-                        </p>
-                      )}
                     </div>
                   ))}
               </div>
@@ -477,48 +417,33 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
         </div>
       )}
 
-      {/* 3. AI Writing Assistant */}
+      {/* 3. AI Writing Studio */}
       {subTab === 'writing' && (
         <form
           onSubmit={handleGradeEssay}
-          className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4"
+          className="rounded-3xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 p-6 space-y-4"
         >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
-                AI Writing Assistant &amp; Essay Evaluator
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Submit a paragraph or essay in English or Arabic for grammar corrections, upgraded model phrasing, and Somali explanations.
-              </p>
-            </div>
-            <select
-              value={writeLang}
-              onChange={(e) => setWriteLang(e.target.value as TargetLanguage)}
-              className="min-h-[40px] rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 px-3 text-xs font-bold"
-            >
-              <option value="english">Everyday &amp; Work English</option>
-              <option value="arabic">Arabic (الفصحى)</option>
-            </select>
+          <div>
+            <h3 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
+              AI Writing Assistant &amp; Evaluator
+            </h3>
+            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+              Submit an English paragraph, email, or short essay for instant corrections and upgraded natural phrasing.
+            </p>
           </div>
           <textarea
             rows={5}
             required
             value={writeText}
             onChange={(e) => setWriteText(e.target.value)}
-            dir={writeLang === 'arabic' ? 'rtl' : 'ltr'}
-            placeholder={
-              writeLang === 'arabic'
-                ? 'اكتب فقرة أو رسالة للتقييم...'
-                : 'Write a paragraph, email, message, or short essay to improve...'
-            }
-            className="w-full rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 p-4 text-sm"
+            placeholder="Write a paragraph, email, message, or short essay to improve..."
+            className="w-full rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 p-4 text-sm font-medium"
           />
-          {writeErr && <div className="text-xs text-red-600 dark:text-red-400">{writeErr}</div>}
+          {writeErr && <div className="text-xs font-bold text-red-600 dark:text-red-400">{writeErr}</div>}
           <button
             type="submit"
             disabled={writeLoading || writeText.trim().length < 5}
-            className="min-h-[44px] px-5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs font-bold"
+            className="min-h-[44px] px-5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs font-extrabold whitespace-nowrap"
           >
             {writeLoading ? 'Evaluating Submission...' : 'Analyze & Score Writing'}
           </button>
@@ -528,16 +453,16 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
               <div className="font-mono-nums text-base font-extrabold text-emerald-600 dark:text-emerald-400">
                 Writing Score: {writeGrade.score} / 100
               </div>
-              <p className="text-slate-700 dark:text-slate-200">{writeGrade.feedback}</p>
-              <div className="text-xs font-bold text-blue-600 dark:text-blue-400 pt-1">
+              <p className="text-slate-700 dark:text-slate-200 font-medium">{writeGrade.feedback}</p>
+              <div className="text-xs font-extrabold text-blue-600 dark:text-blue-400 pt-1">
                 Model Corrected Version:
               </div>
-              <p dir={writeLang === 'arabic' ? 'rtl' : 'ltr'} className="text-slate-900 dark:text-white">
-                {writeGrade.correctedVersion}
-              </p>
-              <p className="text-xs text-amber-700 dark:text-amber-300">
-                Somali Notes: {writeGrade.somaliNotes}
-              </p>
+              <p className="text-slate-900 dark:text-white font-semibold">{writeGrade.correctedVersion}</p>
+              {writeGrade.nextFocus && (
+                <p className="text-xs font-bold text-amber-600 dark:text-amber-300">
+                  Next Focus: {writeGrade.nextFocus}
+                </p>
+              )}
             </div>
           )}
         </form>
@@ -547,33 +472,33 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
       {subTab === 'reading' && (
         <form
           onSubmit={handleCheckReading}
-          className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4"
+          className="rounded-3xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 p-6 space-y-4"
         >
-          <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
+          <h3 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
             AI Reading Coach
           </h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
             Paste any passage or use the sample below, summarize it in your own words, and get comprehension feedback.
           </p>
           <textarea
             rows={3}
             value={readingPassage}
             onChange={(e) => setReadingPassage(e.target.value)}
-            className="w-full rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 p-3.5 text-sm"
+            className="w-full rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 p-3.5 text-sm font-medium"
           />
           <textarea
             rows={3}
             required
             value={readingSummary}
             onChange={(e) => setReadingSummary(e.target.value)}
-            placeholder="Write a 1–3 sentence summary of what the passage means..."
-            className="w-full rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 p-3.5 text-sm"
+            placeholder="Write a 1 to 3 sentence summary of what the passage means..."
+            className="w-full rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 p-3.5 text-sm font-medium"
           />
-          {readingErr && <div className="text-xs text-red-600 dark:text-red-400">{readingErr}</div>}
+          {readingErr && <div className="text-xs font-bold text-red-600 dark:text-red-400">{readingErr}</div>}
           <button
             type="submit"
             disabled={readingLoading || readingSummary.trim().length < 5}
-            className="min-h-[44px] px-5 rounded-xl bg-blue-600 text-white text-xs font-bold"
+            className="min-h-[44px] px-5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold whitespace-nowrap"
           >
             {readingLoading ? 'Coaching...' : 'Evaluate Comprehension'}
           </button>
@@ -582,12 +507,9 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
               <div className="font-mono-nums font-extrabold text-emerald-600 dark:text-emerald-400">
                 Comprehension Score: {readingFeedback.comprehensionScore}%
               </div>
-              <p>{readingFeedback.coachFeedback}</p>
-              <p className="text-xs text-amber-700 dark:text-amber-300">
-                Somali Insight: {readingFeedback.somaliExplanation}
-              </p>
+              <p className="font-medium">{readingFeedback.coachFeedback}</p>
               {readingFeedback.keyTerms.length > 0 && (
-                <div className="text-xs text-slate-500">
+                <div className="text-xs font-bold text-blue-600 dark:text-sky-300">
                   Key Terms: {readingFeedback.keyTerms.join(' · ')}
                 </div>
               )}
@@ -596,7 +518,7 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
         </form>
       )}
 
-      {/* 5. Debate Academy */}
+      {/* 5. Debate Studio */}
       {subTab === 'debate' && (
         <div className="space-y-5">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -607,14 +529,14 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
                   key={d.id}
                   type="button"
                   onClick={() => setSelectedDebateId(d.id)}
-                  className={`text-left rounded-2xl p-5 border transition-colors ${
+                  className={`text-left rounded-2xl p-5 border-2 transition-colors ${
                     active
                       ? 'border-blue-500 bg-blue-600/10'
                       : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
                   }`}
                 >
-                  <div className="flex items-center justify-between text-xs font-bold">
-                    <span className="text-blue-600 dark:text-blue-400 uppercase">{d.language} Debate</span>
+                  <div className="flex items-center justify-between text-xs font-extrabold">
+                    <span className="text-blue-600 dark:text-blue-400 uppercase">English Debate</span>
                     {d.proOnly && (
                       <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400">
                         <Crown className="w-3.5 h-3.5" />
@@ -622,13 +544,9 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
                       </span>
                     )}
                   </div>
-                  <h4
-                    dir={d.language === 'arabic' ? 'rtl' : 'ltr'}
-                    className="mt-1.5 text-sm font-extrabold text-slate-900 dark:text-white"
-                  >
+                  <h4 className="mt-1.5 font-display text-sm font-extrabold text-slate-900 dark:text-white">
                     {d.title}
                   </h4>
-                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{d.somaliContext}</p>
                 </button>
               );
             })}
@@ -636,16 +554,13 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
 
           <form
             onSubmit={handleSubmitDebate}
-            className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4"
+            className="rounded-3xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 p-6 space-y-4"
           >
             {(() => {
               const activePrompt = DEBATE_PROMPTS.find((d) => d.id === selectedDebateId) ?? DEBATE_PROMPTS[0];
               return (
                 <>
-                  <p
-                    dir={activePrompt.language === 'arabic' ? 'rtl' : 'ltr'}
-                    className="text-sm font-semibold text-slate-800 dark:text-slate-100"
-                  >
+                  <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
                     {activePrompt.openingStatement}
                   </p>
                   <textarea
@@ -653,15 +568,14 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
                     required
                     value={debateArg}
                     onChange={(e) => setDebateArg(e.target.value)}
-                    dir={activePrompt.language === 'arabic' ? 'rtl' : 'ltr'}
                     placeholder="Defend your position with clear evidence and counter-arguments..."
-                    className="w-full rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 p-4 text-sm"
+                    className="w-full rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 p-4 text-sm font-medium"
                   />
-                  {debateErr && <div className="text-xs text-red-600 dark:text-red-400">{debateErr}</div>}
+                  {debateErr && <div className="text-xs font-bold text-red-600 dark:text-red-400">{debateErr}</div>}
                   <button
                     type="submit"
                     disabled={debateLoading}
-                    className="min-h-[44px] px-5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold"
+                    className="min-h-[44px] px-5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold whitespace-nowrap"
                   >
                     {debateLoading ? 'Debate Judge Reviewing...' : 'Submit Debate Argument'}
                   </button>
@@ -671,18 +585,18 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
 
             {debateResp && (
               <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-5 space-y-2 text-sm">
-                <div className="font-mono-nums font-extrabold text-violet-600 dark:text-violet-400">
+                <div className="font-mono-nums font-extrabold text-blue-600 dark:text-sky-400">
                   Persuasion Score: {debateResp.persuasionScore}%
                 </div>
                 <div>
-                  <span className="text-xs font-bold uppercase text-slate-500">Counter-Argument:</span>
-                  <p className="mt-1 text-slate-900 dark:text-white">{debateResp.counterArgument}</p>
+                  <span className="text-xs font-extrabold uppercase text-slate-500">Counter-Argument:</span>
+                  <p className="mt-1 text-slate-900 dark:text-white font-medium">{debateResp.counterArgument}</p>
                 </div>
-                <p className="text-xs text-emerald-700 dark:text-emerald-300">
+                <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
                   Strongest Point: {debateResp.strongestPoint}
                 </p>
-                <p className="text-xs text-amber-700 dark:text-amber-300">
-                  Somali Tip: {debateResp.somaliRhetoricTip}
+                <p className="text-xs font-bold text-amber-700 dark:text-amber-300">
+                  Speaking Tip: {debateResp.rhetoricTip}
                 </p>
               </div>
             )}
@@ -690,7 +604,7 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
         </div>
       )}
 
-      {/* 6. Academic English Mastery */}
+      {/* 6. Work & Study Phrases */}
       {subTab === 'academic' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {ACADEMIC_TOPICS.map((topic) => {
@@ -698,9 +612,9 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
             return (
               <article
                 key={topic.id}
-                className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-3"
+                className="rounded-3xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 p-6 space-y-3"
               >
-                <div className="flex items-center justify-between text-xs font-bold">
+                <div className="flex items-center justify-between text-xs font-extrabold">
                   <span className="text-blue-600 dark:text-blue-400 uppercase">
                     {topic.category.replace('_', ' ')}
                   </span>
@@ -711,38 +625,38 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
                     </span>
                   )}
                 </div>
-                <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+                <h3 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
                   {topic.title}
                 </h3>
-                <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
-                  {topic.somaliTitle}
+                <p className="text-xs font-medium text-slate-600 dark:text-slate-300 leading-relaxed">
+                  {topic.summary}
                 </p>
                 {locked ? (
-                  <div className="pt-2 space-y-3">
-                    <p className="text-xs text-slate-500 dark:text-slate-400">{topic.summary}</p>
+                  <div className="pt-2">
                     <button
                       type="button"
                       onClick={onOpenUpgrade}
-                      className="min-h-[42px] px-4 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-xs font-bold flex items-center gap-1.5"
+                      className="min-h-[42px] px-4 rounded-xl bg-amber-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap"
                     >
                       <Lock className="w-3.5 h-3.5" />
                       <span>Unlock with Pro</span>
                     </button>
                   </div>
                 ) : (
-                  <div className="space-y-3 text-xs">
-                    <p className="text-slate-600 dark:text-slate-300 leading-relaxed">{topic.somaliGuide}</p>
+                  <div className="space-y-3 text-xs pt-1">
                     <div className="space-y-2">
-                      {topic.keyPhrases.map((kp) => (
+                      {topic.keyPhrases.map((phrase) => (
                         <div
-                          key={kp.phrase}
-                          className="rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-3"
+                          key={phrase}
+                          className="rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-3 font-bold text-slate-900 dark:text-white"
                         >
-                          <div className="font-bold text-slate-900 dark:text-white">{kp.phrase}</div>
-                          <div className="text-slate-500 dark:text-slate-400 mt-0.5">{kp.somaliUsage}</div>
+                          {phrase}
                         </div>
                       ))}
                     </div>
+                    <p className="rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-500/30 p-3 font-medium text-slate-700 dark:text-slate-200">
+                      Sample: {topic.sampleParagraph}
+                    </p>
                   </div>
                 )}
               </article>
@@ -756,10 +670,10 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
         <div className="space-y-6">
           <form
             onSubmit={handleAddEvent}
-            className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4"
+            className="rounded-3xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 p-6 space-y-4"
           >
-            <h3 className="text-base font-bold text-slate-900 dark:text-white">
-              Schedule Study Target, Exam, or Language Room
+            <h3 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
+              Schedule Study Target, Exam, or Partner Talk
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <input
@@ -768,25 +682,17 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
                 value={calTitle}
                 onChange={(e) => setCalTitle(e.target.value)}
                 placeholder="Study goal title..."
-                className="sm:col-span-2 min-h-[44px] rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 px-3.5 text-sm"
+                className="sm:col-span-2 min-h-[44px] rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 px-3.5 text-sm font-medium"
               />
               <select
                 value={calCat}
                 onChange={(e) => setCalCat(e.target.value as 'lesson' | 'exam' | 'room' | 'custom')}
-                className="min-h-[44px] rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 px-3 text-xs font-bold"
+                className="min-h-[44px] rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 px-3 text-xs font-extrabold"
               >
                 <option value="lesson">Lesson</option>
                 <option value="exam">Exam Prep</option>
-                <option value="room">Live Room</option>
+                <option value="room">Live Partner Talk</option>
                 <option value="custom">Daily Target</option>
-              </select>
-              <select
-                value={calLang}
-                onChange={(e) => setCalLang(e.target.value as TargetLanguage)}
-                className="min-h-[44px] rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 px-3 text-xs font-bold"
-              >
-                <option value="english">English</option>
-                <option value="arabic">Arabic</option>
               </select>
               <input
                 type="date"
@@ -802,7 +708,7 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
               />
               <button
                 type="submit"
-                className="sm:col-span-2 min-h-[44px] rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center justify-center gap-2"
+                className="sm:col-span-3 min-h-[44px] rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold flex items-center justify-center gap-2 whitespace-nowrap"
               >
                 <Plus className="w-4 h-4" />
                 <span>Add to Personal Calendar</span>
@@ -828,7 +734,7 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
                   />
                   <div>
                     <div
-                      className={`text-sm font-bold ${
+                      className={`text-sm font-extrabold ${
                         ev.completed
                           ? 'line-through text-slate-400'
                           : 'text-slate-900 dark:text-white'
@@ -837,7 +743,7 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
                       {ev.title}
                     </div>
                     <div className="text-xs font-mono-nums text-slate-500 dark:text-slate-400">
-                      {ev.scheduledDate} at {ev.scheduledTime} · {ev.language.toUpperCase()} · {ev.category}
+                      {ev.scheduledDate} at {ev.scheduledTime} · ENGLISH · {ev.category}
                     </div>
                   </div>
                 </button>

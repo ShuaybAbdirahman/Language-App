@@ -31,21 +31,16 @@ export function difficultyToCefr(score: number): CefrLevel {
   return 'C2';
 }
 
-/**
- * Selects the next adaptive placement question based on current ability estimate (1..6),
- * prioritizing skills that have not yet been tested sufficiently.
- */
 export function selectNextAdaptiveQuestion(
   bank: PlacementQuestion[],
   answered: PlacementAnswer[],
-  language: TargetLanguage
+  language: TargetLanguage = 'english'
 ): PlacementQuestion | null {
   const pool = bank.filter((q) => q.language === language);
   const answeredIds = new Set(answered.map((a) => a.questionId));
   const remaining = pool.filter((q) => !answeredIds.has(q.id));
   if (remaining.length === 0) return null;
 
-  // Estimate current ability level (starts at 2.5 = A2/B1 boundary)
   let ability = 2.5;
   const skillCounts: Record<PlacementSkill, number> = {
     grammar: 0,
@@ -65,7 +60,6 @@ export function selectNextAdaptiveQuestion(
     ability = Math.max(1, Math.min(6, ability + delta));
   }
 
-  // Prefer the least-tested skill first, then closest difficulty to current ability
   const minSkillCount = Math.min(...Object.values(skillCounts));
   const preferredSkills = new Set(
     (Object.keys(skillCounts) as PlacementSkill[]).filter((s) => skillCounts[s] === minSkillCount)
@@ -84,14 +78,10 @@ export function selectNextAdaptiveQuestion(
   return sorted[0] ?? null;
 }
 
-/**
- * Evaluates all placement answers across the 6 skills using difficulty-weighted scoring
- * and maps the final result to CEFR A1-C2 (never relying on self-assessment).
- */
 export function evaluatePlacementTest(
   bank: PlacementQuestion[],
   answers: PlacementAnswer[],
-  language: TargetLanguage
+  language: TargetLanguage = 'english'
 ): AssessmentReport {
   const pool = bank.filter((q) => q.language === language);
   const skillTotals: Record<PlacementSkill, { earned: number; possible: number }> = {
@@ -109,7 +99,7 @@ export function evaluatePlacementTest(
   for (const ans of answers) {
     const q = pool.find((item) => item.id === ans.questionId);
     if (!q) continue;
-    const weight = q.difficulty; // 1..6
+    const weight = q.difficulty;
     const correct = ans.selectedIndex === q.correctIndex;
     weightedPossible += weight;
     skillTotals[q.skill].possible += 1;
@@ -158,11 +148,10 @@ export function evaluatePlacementTest(
     return `${items.slice(0, -1).join(', ')}, and ${items[items.length - 1]}`;
   };
 
-  const langLabel = language === 'arabic' ? 'Modern Standard Arabic' : 'Academic English';
   const recommendationText =
     weakAreas.length > 0
-      ? `Start in ${langLabel} Level ${calculatedLevel} (${CEFR_LABELS[calculatedLevel]}). Prioritize ${formatSkillList(weakAreas)} to unlock the next CEFR tier faster.`
-      : `Strong balanced foundation! Begin in ${langLabel} Level ${calculatedLevel} (${CEFR_LABELS[calculatedLevel]}) and challenge yourself with weekly exams.`;
+      ? `Start in English Level ${calculatedLevel} (${CEFR_LABELS[calculatedLevel]}). Focus on ${formatSkillList(weakAreas)} to unlock the next CEFR tier faster.`
+      : `Strong balanced foundation! Begin in English Level ${calculatedLevel} (${CEFR_LABELS[calculatedLevel]}) and test your skills in Live Partner Talk.`;
 
   return {
     id: `assess_${language}_${Date.now()}`,

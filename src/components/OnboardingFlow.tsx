@@ -26,11 +26,9 @@ import {
 } from '../services/firebase';
 import type {
   AssessmentReport,
-  ExplanationLanguage,
   PlacementAnswer,
   PlacementSkill,
   StudentProfile,
-  TargetLanguage,
 } from '../types/lingua';
 import {
   CEFR_LABELS,
@@ -53,8 +51,8 @@ const GOAL_OPTIONS = [
   'Job & Business Interviews',
   'Travel & Global Culture',
   'Career & Workplace Writing',
-  'Arabic الفصحى & Reading',
-  'School & Exam Readiness',
+  'Clear Speaking & Pronunciation',
+  'Work & Study Readiness',
 ];
 
 const SKILL_TITLES: Record<PlacementSkill, string> = {
@@ -80,12 +78,6 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
     initialProfile?.fullName ? 'test' : 'welcome'
   );
   const [fullName, setFullName] = useState(initialProfile?.fullName ?? '');
-  const [targetLanguage, setTargetLanguage] = useState<TargetLanguage>(
-    initialProfile?.targetLanguage ?? 'english'
-  );
-  const [explanationLanguage, setExplanationLanguage] = useState<ExplanationLanguage>(
-    initialProfile?.explanationLanguage ?? 'somali'
-  );
   const [goals, setGoals] = useState<string[]>(
     initialProfile?.goals?.length ? initialProfile.goals : ['Daily Conversation & Fluency']
   );
@@ -107,8 +99,8 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
 
   const currentQuestion = useMemo(() => {
     if (answers.length >= TOTAL_PLACEMENT_QUESTIONS) return null;
-    return selectNextAdaptiveQuestion(PLACEMENT_QUESTIONS, answers, targetLanguage);
-  }, [answers, targetLanguage]);
+    return selectNextAdaptiveQuestion(PLACEMENT_QUESTIONS, answers, 'english');
+  }, [answers]);
 
   const toggleGoal = (goal: string) => {
     setGoals((prev) =>
@@ -151,7 +143,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
         } else if (isOwnerAccount) {
           setAuthStatus({
             type: 'ok',
-            text: 'Verified Owner signed in — Free Pro access & Owner Studio unlocked automatically!',
+            text: 'Verified Owner signed in: Free Pro access and Owner Studio unlocked automatically!',
           });
         } else {
           setAuthStatus({ type: 'ok', text: `Signed in as ${user.email}` });
@@ -232,7 +224,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
       const generated = evaluatePlacementTest(
         PLACEMENT_QUESTIONS,
         updatedAnswers,
-        targetLanguage
+        'english'
       );
       setReport(generated);
       setStep('report');
@@ -250,11 +242,9 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
       uid: initialProfile?.uid ?? 'local_learner',
       fullName: fullName.trim(),
       email: authEmail ?? initialProfile?.email ?? '',
-      targetLanguage,
-      explanationLanguage,
+      targetLanguage: 'english',
       goals,
-      englishLevel: targetLanguage === 'english' ? report.calculatedLevel : initialProfile?.englishLevel ?? 'A1',
-      arabicLevel: targetLanguage === 'arabic' ? report.calculatedLevel : initialProfile?.arabicLevel ?? 'A1',
+      englishLevel: report.calculatedLevel,
       streakDays: initialProfile?.streakDays ?? 1,
       totalStudyMinutes: initialProfile?.totalStudyMinutes ?? 12,
       lessonsCompletedCount: initialProfile?.lessonsCompletedCount ?? 0,
@@ -268,6 +258,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
       subscriptionStatus: 'active',
       xpPoints: (initialProfile?.xpPoints ?? 0) + 50,
       badges: initialProfile?.badges ?? [],
+      completedRoadmapStepIds: initialProfile?.completedRoadmapStepIds ?? [],
       blockedUserIds: initialProfile?.blockedUserIds ?? [],
     };
     onComplete(newProfile, report);
@@ -276,7 +267,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   const handlePlayListening = async (script: string) => {
     setIsPlayingAudio(true);
     try {
-      await speakText(script, targetLanguage);
+      await speakText(script, 'english');
     } finally {
       setIsPlayingAudio(false);
     }
@@ -285,7 +276,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   const progressPct = Math.round((answers.length / TOTAL_PLACEMENT_QUESTIONS) * 100);
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-indigo-50/40 to-emerald-50/30 dark:from-[#0B1120] dark:via-[#111936] dark:to-[#0B1120] text-slate-900 dark:text-slate-100 flex flex-col justify-center py-8 px-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-amber-50/40 to-rose-50/30 dark:from-[#090E1A] dark:via-[#0F172A] dark:to-[#111936] text-slate-900 dark:text-slate-100 flex flex-col justify-center py-8 px-4 sm:px-6 lg:px-8">
       <div className="max-w-5xl w-full mx-auto">
         <AnimatePresence mode="wait">
           {step === 'welcome' && (
@@ -300,60 +291,60 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               {/* Hero Left Column */}
               <div className="lg:col-span-5 space-y-5">
                 <div className="flex items-center gap-3">
-                  <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-600 via-violet-600 to-emerald-500 flex items-center justify-center text-white font-display font-extrabold text-xl shadow-lg">
+                  <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-600 via-amber-400 to-red-500 flex items-center justify-center text-white font-display font-extrabold text-xl shadow-lg">
                     L
                   </div>
                   <div>
-                    <p className="font-display font-extrabold text-xl tracking-tight text-slate-900 dark:text-white">
+                    <p className="font-display font-extrabold text-2xl tracking-tight text-slate-900 dark:text-white">
                       LinguaMaster
                     </p>
-                    <p className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-                      Built for Everyone · English &amp; Arabic
+                    <p className="text-xs font-extrabold uppercase tracking-wider text-blue-600 dark:text-amber-400">
+                      English Mastery for Everyone
                     </p>
                   </div>
                 </div>
 
-                <h1 className="font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white text-balance leading-[1.15]">
-                  Master English &amp; Arabic — Step by Step for Everyone
+                <h1 className="font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white text-balance leading-[1.12]">
+                  Speak Real English With Confidence, Every Day
                 </h1>
 
-                <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-                  For work, daily life, travel, or study: discover your real CEFR level, explore interactive roadmaps from A1 to C2, and practice with live AI partners &amp; clear Somali explanations.
+                <p className="text-base font-semibold text-slate-600 dark:text-slate-300 leading-relaxed">
+                  Built for work, daily life, travel, and growth. Test your real CEFR level, follow practical A1 to C2 roadmap steps, and talk live 1-on-1 with real people or your AI speaking coach.
                 </p>
 
                 <GeometricAcademyArt />
 
                 <div className="grid grid-cols-3 gap-3 pt-1">
-                  <div className="rounded-xl border border-indigo-200 dark:border-indigo-500/30 bg-white dark:bg-slate-900/70 p-3 shadow-sm">
-                    <div className="font-mono-nums text-base font-extrabold text-indigo-600 dark:text-indigo-400">
-                      A1 → C2
+                  <div className="rounded-xl border-2 border-blue-500/35 bg-white dark:bg-slate-900/80 p-3 shadow-sm">
+                    <div className="font-mono-nums text-base font-extrabold text-blue-600 dark:text-blue-400">
+                      A1 to C2
                     </div>
-                    <div className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">Live Roadmaps</div>
+                    <div className="text-xs font-bold text-slate-600 dark:text-slate-300 mt-0.5">Real Steps</div>
                   </div>
-                  <div className="rounded-xl border border-emerald-200 dark:border-emerald-500/30 bg-white dark:bg-slate-900/70 p-3 shadow-sm">
-                    <div className="font-mono-nums text-base font-extrabold text-emerald-600 dark:text-emerald-400">
+                  <div className="rounded-xl border-2 border-amber-400/50 bg-white dark:bg-slate-900/80 p-3 shadow-sm">
+                    <div className="font-mono-nums text-base font-extrabold text-amber-600 dark:text-amber-400">
                       Free + $5
                     </div>
-                    <div className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">EVC Plus Pro</div>
+                    <div className="text-xs font-bold text-slate-600 dark:text-slate-300 mt-0.5">Verified Pro</div>
                   </div>
-                  <div className="rounded-xl border border-amber-200 dark:border-amber-500/30 bg-white dark:bg-slate-900/70 p-3 shadow-sm">
-                    <div className="font-mono-nums text-base font-extrabold text-amber-600 dark:text-amber-400">
-                      1-to-1 AI
+                  <div className="rounded-xl border-2 border-red-500/40 bg-white dark:bg-slate-900/80 p-3 shadow-sm">
+                    <div className="font-mono-nums text-base font-extrabold text-red-600 dark:text-red-400">
+                      1-on-1
                     </div>
-                    <div className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">Somali Tips</div>
+                    <div className="text-xs font-bold text-slate-600 dark:text-slate-300 mt-0.5">Partner Talk</div>
                   </div>
                 </div>
               </div>
 
               {/* Onboarding & Login Card Right Column */}
-              <div className="lg:col-span-7 bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 shadow-xl space-y-6">
+              <div className="lg:col-span-7 bg-white dark:bg-slate-900/95 border-2 border-blue-500/20 dark:border-slate-800 rounded-2xl p-6 sm:p-8 shadow-xl space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h2 className="font-display text-xl font-extrabold text-slate-900 dark:text-white">
-                      Personalize Your Learning Path
+                    <h2 className="font-display text-2xl font-extrabold text-slate-900 dark:text-white">
+                      Start Your English Journey
                     </h2>
-                    <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-                      Open for everyone — learners, workers, travelers, and students.
+                    <p className="text-sm font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
+                      Open for everyone: everyday speakers, workers, travelers, and learners.
                     </p>
                   </div>
 
@@ -361,17 +352,17 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowEmailAuth((v) => !v)}
-                      className="whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white text-xs font-extrabold shadow-sm"
+                      className="whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 hover:brightness-110 text-white text-xs font-extrabold shadow-sm"
                     >
                       <KeyRound className="w-3.5 h-3.5" />
-                      <span>{showEmailAuth ? 'Hide Email Login' : 'Email / Owner Login'}</span>
+                      <span>{showEmailAuth ? 'Hide Login' : 'Email / Owner Login'}</span>
                     </button>
 
                     {onSignInGoogle && !authEmail && (
                       <button
                         type="button"
                         onClick={onSignInGoogle}
-                        className="whitespace-nowrap shrink-0 px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-indigo-500"
+                        className="whitespace-nowrap shrink-0 px-3.5 py-2 rounded-xl border-2 border-amber-400 bg-amber-400 hover:bg-amber-300 text-xs font-extrabold text-slate-950"
                       >
                         Google Sign In
                       </button>
@@ -381,26 +372,26 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
 
                 {authEmail && (
                   <div
-                    className={`rounded-xl border p-3.5 flex flex-wrap items-center justify-between gap-3 ${
+                    className={`rounded-xl border-2 p-3.5 flex flex-wrap items-center justify-between gap-3 ${
                       emailVerified
-                        ? 'border-emerald-300 dark:border-emerald-500/35 bg-emerald-50 dark:bg-emerald-950/25'
-                        : 'border-amber-300 dark:border-amber-500/35 bg-amber-50 dark:bg-amber-950/25'
+                        ? 'border-emerald-400/50 bg-emerald-50 dark:bg-emerald-950/30'
+                        : 'border-amber-400/50 bg-amber-50 dark:bg-amber-950/30'
                     }`}
                   >
                     <div className="text-xs">
-                      <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <div className="font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
                         {authEmail.toLowerCase() === OWNER_EMAIL && emailVerified ? (
                           <>
                             <Crown className="w-4 h-4 text-amber-500" />
-                            <span>Owner Signed In ({authEmail}) — Free Pro Active!</span>
+                            <span>Owner Signed In ({authEmail}): Free Pro Active!</span>
                           </>
                         ) : (
                           <span>Signed in as {authEmail}</span>
                         )}
                       </div>
                       {!emailVerified && (
-                        <p className="text-amber-700 dark:text-amber-300 mt-0.5">
-                          Please verify your email link to enable Owner/Cloud Pro access.
+                        <p className="text-amber-700 dark:text-amber-300 font-semibold mt-0.5">
+                          Please verify your email link to enable Owner or Cloud Pro access.
                         </p>
                       )}
                     </div>
@@ -410,7 +401,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                           type="button"
                           onClick={handleResendVerification}
                           disabled={authBusy}
-                          className="whitespace-nowrap shrink-0 px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 text-xs font-extrabold"
+                          className="whitespace-nowrap shrink-0 px-3 py-1.5 rounded-lg bg-amber-400 text-slate-950 text-xs font-extrabold"
                         >
                           Resend Link
                         </button>
@@ -418,7 +409,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                           type="button"
                           onClick={handleRefreshVerified}
                           disabled={authBusy}
-                          className="whitespace-nowrap shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-bold"
+                          className="whitespace-nowrap shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-bold"
                         >
                           <RefreshCw className="w-3 h-3" />
                           <span>Refresh</span>
@@ -431,20 +422,20 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                 {showEmailAuth && (
                   <form
                     onSubmit={handleEmailAuthSubmit}
-                    className="rounded-2xl border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50/60 dark:bg-slate-950/75 p-4 space-y-3"
+                    className="rounded-2xl border-2 border-blue-300 dark:border-blue-500/35 bg-blue-50/70 dark:bg-slate-950/80 p-4 space-y-3"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <div className="text-xs font-extrabold uppercase tracking-wider text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">
+                      <div className="text-xs font-extrabold uppercase tracking-wider text-blue-700 dark:text-blue-300 flex items-center gap-1.5">
                         <MailCheck className="w-4 h-4" />
-                        <span>Email &amp; Password Sign In (Owner Free Pro Supported)</span>
+                        <span>Email &amp; Password Sign In</span>
                       </div>
                       <div className="flex rounded-lg bg-white dark:bg-slate-900 p-0.5 border border-slate-200 dark:border-slate-700">
                         <button
                           type="button"
                           onClick={() => setAuthMode('signin')}
-                          className={`whitespace-nowrap px-2.5 py-1 rounded-md text-xs font-bold ${
+                          className={`whitespace-nowrap px-2.5 py-1 rounded-md text-xs font-extrabold ${
                             authMode === 'signin'
-                              ? 'bg-indigo-600 text-white'
+                              ? 'bg-blue-600 text-white'
                               : 'text-slate-600 dark:text-slate-300'
                           }`}
                         >
@@ -453,9 +444,9 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                         <button
                           type="button"
                           onClick={() => setAuthMode('register')}
-                          className={`whitespace-nowrap px-2.5 py-1 rounded-md text-xs font-bold ${
+                          className={`whitespace-nowrap px-2.5 py-1 rounded-md text-xs font-extrabold ${
                             authMode === 'register'
-                              ? 'bg-indigo-600 text-white'
+                              ? 'bg-blue-600 text-white'
                               : 'text-slate-600 dark:text-slate-300'
                           }`}
                         >
@@ -469,15 +460,15 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                         type="email"
                         value={loginEmail}
                         onChange={(e) => setLoginEmail(e.target.value)}
-                        placeholder="Email (e.g., engshuaybabdirahman@gmail.com)"
-                        className="px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        placeholder="Email address"
+                        className="px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
                       />
                       <input
                         type="password"
                         value={loginPassword}
                         onChange={(e) => setLoginPassword(e.target.value)}
                         placeholder="Password (6+ characters)"
-                        className="px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
                       />
                     </div>
 
@@ -486,14 +477,14 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                         type="button"
                         onClick={handlePasswordReset}
                         disabled={authBusy}
-                        className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline"
+                        className="text-xs font-extrabold text-blue-600 dark:text-blue-400 hover:underline"
                       >
                         Forgot Password? Send Reset Email
                       </button>
                       <button
                         type="submit"
                         disabled={authBusy}
-                        className="whitespace-nowrap shrink-0 px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white text-xs font-extrabold shadow-sm disabled:opacity-60"
+                        className="whitespace-nowrap shrink-0 px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 hover:brightness-110 text-white text-xs font-extrabold shadow-sm disabled:opacity-60"
                       >
                         {authBusy
                           ? 'Authenticating...'
@@ -505,10 +496,10 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
 
                     {authStatus && (
                       <p
-                        className={`text-xs font-semibold ${
+                        className={`text-xs font-bold ${
                           authStatus.type === 'ok'
                             ? 'text-emerald-700 dark:text-emerald-300'
-                            : 'text-rose-600 dark:text-rose-400'
+                            : 'text-red-600 dark:text-red-400'
                         }`}
                       >
                         {authStatus.text}
@@ -519,7 +510,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
 
                 <form onSubmit={handleStartTest} className="space-y-5">
                   <div>
-                    <label htmlFor="learner-name" className="block text-sm font-bold text-slate-800 dark:text-slate-200 mb-1.5">
+                    <label htmlFor="learner-name" className="block text-sm font-extrabold text-slate-800 dark:text-slate-100 mb-1.5">
                       Your Full Name
                     </label>
                     <input
@@ -528,107 +519,32 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
                       placeholder="e.g., Amina Hassan Mohamed"
-                      className="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 transition"
+                      className="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-950 border-2 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
                     />
                   </div>
 
                   <div>
-                    <span className="block text-sm font-bold text-slate-800 dark:text-slate-200 mb-2">
-                      Primary Language to Master First
-                    </span>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <button
-                        type="button"
-                        onClick={() => setTargetLanguage('english')}
-                        className={`p-4 rounded-xl border text-left transition ${
-                          targetLanguage === 'english'
-                            ? 'border-indigo-500 bg-gradient-to-br from-indigo-50 to-blue-50 dark:from-indigo-950/60 dark:to-blue-950/40 ring-2 ring-indigo-500/40'
-                            : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 hover:border-indigo-400'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="font-display font-extrabold text-slate-900 dark:text-white">
-                            English
-                          </span>
-                          <span className="text-xs font-mono-nums font-bold text-indigo-600 dark:text-indigo-400">
-                            US · Everyday &amp; Pro
-                          </span>
-                        </div>
-                        <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
-                          Speaking, practical grammar, vocabulary, writing &amp; interviews.
-                        </p>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setTargetLanguage('arabic')}
-                        className={`p-4 rounded-xl border text-left transition ${
-                          targetLanguage === 'arabic'
-                            ? 'border-emerald-500 bg-gradient-to-br from-emerald-50 to-teal-50 dark:from-emerald-950/60 dark:to-teal-950/40 ring-2 ring-emerald-500/40'
-                            : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 hover:border-emerald-400'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="font-display font-extrabold text-slate-900 dark:text-white">
-                            Arabic · العَرَبِيَّةُ
-                          </span>
-                          <span className="text-xs font-mono-nums font-bold text-emerald-600 dark:text-emerald-400">
-                            الفُصْحَى
-                          </span>
-                        </div>
-                        <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
-                          Modern Standard Arabic, tashkeel, conversation, roots &amp; reading.
-                        </p>
-                      </button>
-                    </div>
-                  </div>
-
-                  <div>
-                    <span className="block text-sm font-bold text-slate-800 dark:text-slate-200 mb-2">
-                      Preferred Explanation Language
-                    </span>
-                    <div className="grid grid-cols-2 gap-3">
-                      <button
-                        type="button"
-                        onClick={() => setExplanationLanguage('somali')}
-                        className={`px-4 py-2.5 rounded-xl border text-sm font-bold transition ${
-                          explanationLanguage === 'somali'
-                            ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 ring-1 ring-amber-500/40'
-                            : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400'
-                        }`}
-                      >
-                        Af-Soomaali (Somali)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setExplanationLanguage('english')}
-                        className={`px-4 py-2.5 rounded-xl border text-sm font-bold transition ${
-                          explanationLanguage === 'english'
-                            ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 ring-1 ring-indigo-500/40'
-                            : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400'
-                        }`}
-                      >
-                        English Only
-                      </button>
-                    </div>
-                  </div>
-
-                  <div>
-                    <span className="block text-sm font-bold text-slate-800 dark:text-slate-200 mb-2">
-                      Your Learning Goals
+                    <span className="block text-sm font-extrabold text-slate-800 dark:text-slate-100 mb-2">
+                      Choose Your Main Goals
                     </span>
                     <div className="flex flex-wrap gap-2">
-                      {GOAL_OPTIONS.map((goal) => {
+                      {GOAL_OPTIONS.map((goal, idx) => {
                         const active = goals.includes(goal);
+                        const activeStyles = [
+                          'border-blue-500 bg-blue-600 text-white',
+                          'border-amber-400 bg-amber-400 text-slate-950',
+                          'border-red-500 bg-red-600 text-white',
+                          'border-emerald-500 bg-emerald-600 text-white',
+                        ];
                         return (
                           <button
                             key={goal}
                             type="button"
                             onClick={() => toggleGoal(goal)}
-                            className={`whitespace-nowrap px-3.5 py-2 rounded-xl text-xs font-bold border transition ${
+                            className={`whitespace-nowrap px-3.5 py-2 rounded-xl text-xs font-extrabold border-2 transition ${
                               active
-                                ? 'border-indigo-500 bg-indigo-600 text-white shadow-sm'
-                                : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300 hover:border-indigo-400'
+                                ? `${activeStyles[idx % activeStyles.length]} shadow-sm`
+                                : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300 hover:border-blue-400'
                             }`}
                           >
                             {goal}
@@ -639,12 +555,12 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                   </div>
 
                   {formError && (
-                    <p className="text-sm text-rose-600 dark:text-rose-400 font-semibold">{formError}</p>
+                    <p className="text-sm text-red-600 dark:text-red-400 font-bold">{formError}</p>
                   )}
 
                   <button
                     type="submit"
-                    className="w-full py-3.5 px-6 rounded-xl bg-gradient-to-r from-indigo-600 via-violet-600 to-blue-600 hover:from-indigo-500 hover:via-violet-500 hover:to-blue-500 text-white font-display font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 shadow-lg transition"
+                    className="w-full py-3.5 px-6 rounded-xl bg-gradient-to-r from-blue-600 via-sky-500 to-emerald-500 hover:brightness-110 text-white font-display font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 shadow-lg transition"
                   >
                     <span>Begin Adaptive Placement Test (8 Questions)</span>
                     <ArrowRight className="w-4 h-4" />
@@ -661,17 +577,17 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -14 }}
               transition={{ duration: 0.22 }}
-              className="max-w-3xl mx-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 shadow-xl"
+              className="max-w-3xl mx-auto bg-white dark:bg-slate-900 border-2 border-blue-500/25 dark:border-slate-800 rounded-2xl p-6 sm:p-8 shadow-xl"
             >
               <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
                 <div className="flex items-center gap-2.5">
-                  <Compass className="w-5 h-5 text-indigo-500" />
+                  <Compass className="w-5 h-5 text-blue-500" />
                   <span className="font-display font-extrabold text-sm text-slate-900 dark:text-white">
-                    Adaptive CEFR Placement · {targetLanguage === 'arabic' ? 'Arabic الفصحى' : 'English'}
+                    Adaptive English CEFR Placement
                   </span>
                 </div>
-                <div className="flex items-center gap-3 text-xs font-mono-nums font-bold text-slate-500 dark:text-slate-400">
-                  <span className="text-indigo-600 dark:text-indigo-400">
+                <div className="flex items-center gap-3 text-xs font-mono-nums font-extrabold text-slate-500 dark:text-slate-400">
+                  <span className="text-blue-600 dark:text-amber-400">
                     {SKILL_TITLES[currentQuestion.skill]} · Target {currentQuestion.level}
                   </span>
                   <span>
@@ -680,9 +596,9 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                 </div>
               </div>
 
-              <div className="w-full h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden mb-7">
+              <div className="w-full h-3 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden mb-7">
                 <motion.div
-                  className="h-full bg-gradient-to-r from-indigo-500 via-violet-500 to-emerald-500"
+                  className="h-full bg-gradient-to-r from-blue-600 via-amber-400 to-red-500"
                   initial={{ width: `${progressPct}%` }}
                   animate={{ width: `${Math.max(12, Math.round(((answers.length + 1) / TOTAL_PLACEMENT_QUESTIONS) * 100))}%` }}
                   transition={{ duration: 0.35 }}
@@ -690,31 +606,26 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               </div>
 
               {currentQuestion.passage && (
-                <div
-                  dir={targetLanguage === 'arabic' ? 'rtl' : 'ltr'}
-                  className={`mb-5 p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm sm:text-base leading-relaxed text-slate-700 dark:text-slate-200 ${
-                    targetLanguage === 'arabic' ? 'font-arabic text-right' : ''
-                  }`}
-                >
+                <div className="mb-5 p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm sm:text-base font-medium leading-relaxed text-slate-700 dark:text-slate-200">
                   {currentQuestion.passage}
                 </div>
               )}
 
               {currentQuestion.audioScript && (
-                <div className="mb-5 p-4 rounded-xl bg-indigo-50 dark:bg-indigo-950/35 border border-indigo-200 dark:border-indigo-500/30 flex items-center justify-between gap-4">
+                <div className="mb-5 p-4 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-500/35 flex items-center justify-between gap-4">
                   <div>
-                    <div className="text-xs font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
-                      Listening Comprehension Track
+                    <div className="text-xs font-extrabold uppercase tracking-wider text-blue-700 dark:text-blue-300">
+                      Listening Check
                     </div>
-                    <p className="text-sm text-slate-700 dark:text-slate-300 mt-0.5">
-                      Press Play to listen, then choose the best answer below.
+                    <p className="text-sm font-semibold text-slate-700 dark:text-slate-300 mt-0.5">
+                      Press Play to listen, then pick the best answer.
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => handlePlayListening(currentQuestion.audioScript!)}
                     disabled={isPlayingAudio}
-                    className="whitespace-nowrap shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold shadow-sm disabled:opacity-60"
+                    className="whitespace-nowrap shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-sm font-extrabold shadow-sm disabled:opacity-60"
                   >
                     <Volume2 className="w-4 h-4" />
                     <span>{isPlayingAudio ? 'Speaking...' : 'Play Audio'}</span>
@@ -722,12 +633,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                 </div>
               )}
 
-              <h2
-                dir={targetLanguage === 'arabic' ? 'rtl' : 'ltr'}
-                className={`font-display text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white mb-6 ${
-                  targetLanguage === 'arabic' ? 'font-arabic text-right' : ''
-                }`}
-              >
+              <h2 className="font-display text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white mb-6">
                 {currentQuestion.prompt}
               </h2>
 
@@ -739,20 +645,19 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                       key={option}
                       type="button"
                       onClick={() => setSelectedOption(idx)}
-                      dir={targetLanguage === 'arabic' ? 'rtl' : 'ltr'}
-                      className={`w-full p-4 rounded-xl border text-left flex items-center justify-between gap-4 transition ${
+                      className={`w-full p-4 rounded-xl border-2 text-left flex items-center justify-between gap-4 transition ${
                         isSelected
-                          ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50 ring-2 ring-indigo-500/40'
-                          : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 hover:border-indigo-400'
-                      } ${targetLanguage === 'arabic' ? 'font-arabic text-right' : ''}`}
+                          ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/50 ring-2 ring-blue-500/30'
+                          : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 hover:border-amber-400'
+                      }`}
                     >
-                      <span className="text-sm sm:text-base font-semibold text-slate-800 dark:text-slate-100">
+                      <span className="text-sm sm:text-base font-bold text-slate-800 dark:text-slate-100">
                         {option}
                       </span>
                       <span
-                        className={`w-5 h-5 rounded-full border shrink-0 flex items-center justify-center ${
+                        className={`w-5 h-5 rounded-full border-2 shrink-0 flex items-center justify-center ${
                           isSelected
-                            ? 'border-indigo-500 bg-indigo-600 text-white'
+                            ? 'border-blue-500 bg-blue-600 text-white'
                             : 'border-slate-400 dark:border-slate-600'
                         }`}
                       >
@@ -771,7 +676,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                     setAnswers([]);
                     setSelectedOption(null);
                   }}
-                  className="text-sm font-bold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                  className="text-sm font-extrabold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
                 >
                   Back to Setup
                 </button>
@@ -779,7 +684,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                   type="button"
                   disabled={selectedOption === null}
                   onClick={handleNextQuestion}
-                  className="whitespace-nowrap shrink-0 px-6 py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 disabled:opacity-40 text-white font-display font-extrabold text-sm inline-flex items-center gap-2 shadow-md"
+                  className="whitespace-nowrap shrink-0 px-6 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 hover:brightness-110 disabled:opacity-40 text-white font-display font-extrabold text-sm inline-flex items-center gap-2 shadow-md"
                 >
                   <span>
                     {answers.length + 1 === TOTAL_PLACEMENT_QUESTIONS
@@ -798,18 +703,18 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
               initial={{ opacity: 0, scale: 0.98 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ duration: 0.28 }}
-              className="max-w-4xl mx-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 shadow-xl space-y-6"
+              className="max-w-4xl mx-auto bg-white dark:bg-slate-900 border-2 border-emerald-500/30 dark:border-slate-800 rounded-2xl p-6 sm:p-8 shadow-xl space-y-6"
             >
               <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6 border-b border-slate-200 dark:border-slate-800 pb-6">
                 <div>
-                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                  <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
                     <Award className="w-4 h-4" />
                     <span>Verified CEFR Placement Assessment</span>
                   </div>
                   <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white mt-1">
                     {fullName}, your starting level is {report.calculatedLevel} ({CEFR_LABELS[report.calculatedLevel]})
                   </h2>
-                  <p className="text-sm text-slate-600 dark:text-slate-300 mt-1.5 max-w-2xl">
+                  <p className="text-sm font-semibold text-slate-600 dark:text-slate-300 mt-1.5 max-w-2xl">
                     {report.recommendationText}
                   </p>
                 </div>
@@ -817,7 +722,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                 <AnimatedProgressRing
                   percent={report.overallScore}
                   label={`CEFR ${report.calculatedLevel}`}
-                  accentColor="#4F46E5"
+                  accentColor="#2563EB"
                 />
               </div>
 
@@ -834,7 +739,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                     key={item.label}
                     className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-4"
                   >
-                    <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                    <div className="text-xs font-bold text-slate-500 dark:text-slate-400">
                       {item.label}
                     </div>
                     <div className="mt-1 flex items-baseline justify-between">
@@ -842,27 +747,27 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                         {item.score}%
                       </span>
                       <span
-                        className={`text-xs font-bold ${
+                        className={`text-xs font-extrabold ${
                           item.score >= 70
                             ? 'text-emerald-600 dark:text-emerald-400'
                             : 'text-amber-600 dark:text-amber-400'
                         }`}
                       >
-                        {item.score >= 70 ? 'Strong' : 'Priority'}
+                        {item.score >= 70 ? 'Strong' : 'Focus'}
                       </span>
                     </div>
                   </div>
                 ))}
               </div>
 
-              <div className="rounded-xl border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50/70 dark:bg-indigo-950/30 p-4 flex items-start gap-3">
-                <Sparkles className="w-5 h-5 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
+              <div className="rounded-xl border-2 border-blue-400/35 bg-blue-50/70 dark:bg-blue-950/30 p-4 flex items-start gap-3">
+                <Sparkles className="w-5 h-5 text-blue-600 dark:text-amber-400 shrink-0 mt-0.5" />
                 <div>
                   <div className="text-sm font-extrabold text-slate-900 dark:text-white">
                     Recommended Starting Roadmap: {report.calculatedLevel}
                   </div>
-                  <p className="text-sm text-slate-600 dark:text-slate-300 mt-0.5">
-                    Priority skill focus: <span className="font-bold">{report.weakAreas.join(', ')}</span>. Your first interactive A1 foundation stage is ready now.
+                  <p className="text-sm font-semibold text-slate-600 dark:text-slate-300 mt-0.5">
+                    Priority skill focus: <span className="font-extrabold">{report.weakAreas.join(', ')}</span>. Your interactive A1 to C2 roadmap steps are ready now.
                   </p>
                 </div>
               </div>
@@ -871,10 +776,10 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                 <button
                   type="button"
                   onClick={handleFinishOnboarding}
-                  className="w-full sm:w-auto px-7 py-3.5 rounded-xl bg-gradient-to-r from-indigo-600 via-violet-600 to-emerald-600 hover:from-indigo-500 hover:via-violet-500 hover:to-emerald-500 text-white font-display font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg"
+                  className="w-full sm:w-auto px-7 py-3.5 rounded-xl bg-gradient-to-r from-blue-600 via-amber-500 to-red-500 hover:brightness-110 text-white font-display font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg"
                 >
                   <BookOpenCheck className="w-4 h-4" />
-                  <span>Enter My LinguaMaster Workspace</span>
+                  <span>Enter LinguaMaster Workspace</span>
                 </button>
               </div>
             </motion.div>

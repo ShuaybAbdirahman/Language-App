@@ -90,21 +90,8 @@ export function createAutostartDemoState(): LocalWorkspaceState {
       offlineSaved: true,
       updatedAtIso: now,
     },
-    ar_a1_1: {
-      lessonId: 'ar_a1_1',
-      language: 'arabic',
-      cefrLevel: 'A1',
-      completed: true,
-      quizScore: 88,
-      writingScore: 84,
-      writingSubmission: 'البَيْتُ جَمِيلٌ وَالمَكْتَبَةُ قَرِيبَةٌ.',
-      aiFeedback: 'Nominal agreement and tashkeel placement are accurate.',
-      offlineSaved: true,
-      updatedAtIso: now,
-    },
   };
   const engA1 = ALL_LESSONS.find((l) => l.id === 'eng_a1_1')!;
-  const arA1 = ALL_LESSONS.find((l) => l.id === 'ar_a1_1')!;
   const stats = computeDashboardStats(ALL_LESSONS, demoProgress, {});
 
   return {
@@ -113,10 +100,8 @@ export function createAutostartDemoState(): LocalWorkspaceState {
       fullName: 'Amina Hassan',
       email: '',
       targetLanguage: 'english',
-      explanationLanguage: 'somali',
       goals: ['Daily Conversation & Fluency', 'Career & Work Communication', 'Clear Pronunciation'],
       englishLevel: 'A2',
-      arabicLevel: 'A2',
       streakDays: 6,
       totalStudyMinutes: 215,
       lessonsCompletedCount: stats.completedLessonsCount,
@@ -131,6 +116,7 @@ export function createAutostartDemoState(): LocalWorkspaceState {
       xpPoints: 185,
       badges: ['first_lesson'],
       blockedUserIds: [],
+      completedRoadmapStepIds: ['step_a1_1'],
       notificationPrefs: {
         dailyLessonReminder: true,
         vocabularyChallenge: true,
@@ -143,37 +129,33 @@ export function createAutostartDemoState(): LocalWorkspaceState {
     vocabProgress: {},
     conversations: [
       {
-        sessionId: 'conv_demo_uni',
+        sessionId: 'conv_demo_daily',
         language: 'english',
-        scenario: 'university',
+        scenario: 'everyday',
         cefrLevel: 'A2',
-        explanationLanguage: 'somali',
-        title: 'University Campus · Seminar Prep',
+        title: 'Everyday Dialogue · Daily Routine',
         messageCount: 2,
-        lastMessagePreview: 'That is a great habit! What topic are you presenting tomorrow?',
+        lastMessagePreview: 'That is a great habit! What do you enjoy practicing next?',
         updatedAtIso: now,
         messages: [
           {
             id: 'm_demo_1',
             role: 'user',
-            content: 'I go to library yesterday to prepare my seminar.',
+            content: 'I go to work yesterday and practice speaking with friends.',
             correction: '',
-            somaliExplanation: '',
             naturalExpression: '',
             createdAtIso: now,
           },
           {
             id: 'm_demo_2',
             role: 'assistant',
-            content: 'That is a great habit! What topic are you presenting tomorrow?',
-            correction: 'I went to the library yesterday to prepare for my seminar.',
-            somaliExplanation:
-              'Maadaama aad "yesterday" (shalay) ka hadlayso, isticmaal Past Simple "went" halkii aad ka dhihi lahayd "go", oo ku dar "the" ka hor "library".',
-            naturalExpression: 'I stopped by the library yesterday to prepare for my seminar.',
-            vocabRecommendations: ['seminar preparation', 'academic library', 'research outline'],
-            pronunciationFeedback: 'Stress the second syllable in "li-brar-y" and pronounce the final /t/ in "went".',
-            fluencyScore: 82,
-            conversationScore: 84,
+            content: 'That is a great habit! What do you enjoy practicing next?',
+            correction: 'I went to work yesterday and practiced speaking with friends.',
+            naturalExpression: 'I went to work yesterday and had a great chat with my friends.',
+            vocabRecommendations: ['daily habit', 'natural phrasing', 'confident tone'],
+            pronunciationFeedback: 'Pronounce the final /t/ sound clearly in "went" and "worked".',
+            fluencyScore: 84,
+            conversationScore: 86,
             createdAtIso: now,
           },
         ],
@@ -192,13 +174,12 @@ export function createAutostartDemoState(): LocalWorkspaceState {
         sentenceScore: 62,
         communicationScore: 64,
         weakAreas: ['Sentence Construction', 'Communication'],
-        recommendationText: 'Start in Academic English Level A2 (Elementary) and strengthen Sentence Construction.',
+        recommendationText: 'Start in English Level A2 (Elementary) and strengthen Sentence Construction.',
         createdAtIso: now,
       },
     ],
     offlineLessons: {
       eng_a1_1: engA1,
-      ar_a1_1: arA1,
     },
     certificates: [
       {
@@ -217,7 +198,7 @@ export function createAutostartDemoState(): LocalWorkspaceState {
     calendarEvents: [
       {
         eventId: 'cal_demo_1',
-        title: 'Complete English A2 Lesson & 10 Vocab Cards',
+        title: 'Complete English A2 Roadmap Step & Practice Speaking',
         category: 'lesson',
         language: 'english',
         scheduledDate: today,
@@ -228,9 +209,9 @@ export function createAutostartDemoState(): LocalWorkspaceState {
       },
       {
         eventId: 'cal_demo_2',
-        title: 'Arabic الفصحى Live Speaking Room',
+        title: '1-on-1 Partner Talk Session',
         category: 'room',
-        language: 'arabic',
+        language: 'english',
         scheduledDate: today,
         scheduledTime: '20:00',
         completed: false,
@@ -254,10 +235,40 @@ function safeParse<T>(raw: string | null, fallback: T): T {
   }
 }
 
+export function createDefaultGuestProfile(): StudentProfile {
+  return {
+    uid: 'guest_learner',
+    fullName: 'Learner',
+    email: '',
+    targetLanguage: 'english',
+    selectedTrack: 'beginner',
+    goals: ['Daily Fluency'],
+    englishLevel: 'A1',
+    streakDays: 1,
+    totalStudyMinutes: 0,
+    lessonsCompletedCount: 0,
+    vocabularyLearnedCount: 0,
+    averageTestScore: 0,
+    weeklyMinutes: [0, 0, 0, 0, 0, 0, 0],
+    placementCompleted: true,
+    theme: 'dark',
+    subscriptionTier: 'free',
+    subscriptionPlan: 'free',
+    subscriptionStatus: 'active',
+    xpPoints: 0,
+    badges: [],
+    blockedUserIds: [],
+    completedRoadmapStepIds: [],
+  };
+}
+
 export function normalizeStoredProfile(raw: StudentProfile | null): StudentProfile | null {
   if (!raw) return null;
   return {
     ...raw,
+    targetLanguage: 'english',
+    selectedTrack: raw.selectedTrack ?? 'beginner',
+    placementCompleted: true,
     subscriptionTier: raw.subscriptionTier === 'pro' ? 'pro' : 'free',
     subscriptionPlan: ['free', 'monthly', 'annual', 'lifetime'].includes(raw.subscriptionPlan)
       ? raw.subscriptionPlan
@@ -265,8 +276,9 @@ export function normalizeStoredProfile(raw: StudentProfile | null): StudentProfi
     subscriptionStatus: ['active', 'canceled', 'expired', 'refunded'].includes(raw.subscriptionStatus)
       ? raw.subscriptionStatus
       : 'active',
-    xpPoints: typeof raw.xpPoints === 'number' ? raw.xpPoints : 50,
+    xpPoints: typeof raw.xpPoints === 'number' ? raw.xpPoints : 0,
     badges: Array.isArray(raw.badges) ? raw.badges : [],
+    completedRoadmapStepIds: Array.isArray(raw.completedRoadmapStepIds) ? raw.completedRoadmapStepIds : [],
     blockedUserIds: Array.isArray(raw.blockedUserIds) ? raw.blockedUserIds : [],
     notificationPrefs: raw.notificationPrefs ?? {
       dailyLessonReminder: true,
@@ -279,8 +291,22 @@ export function normalizeStoredProfile(raw: StudentProfile | null): StudentProfi
 }
 
 export function loadLocalWorkspaceState(): LocalWorkspaceState {
+  const storedPosts = safeParse<CommunityPost[]>(
+    localStorage.getItem(STORAGE_KEYS.COMMUNITY),
+    DEFAULT_COMMUNITY_POSTS
+  ).filter((p) => p.language === 'english');
+
+  const storedRooms = safeParse<LanguageRoom[]>(
+    localStorage.getItem(STORAGE_KEYS.ROOMS),
+    DEFAULT_LANGUAGE_ROOMS
+  ).filter((r) => r.language === 'english');
+
+  const storedProfile = normalizeStoredProfile(
+    safeParse<StudentProfile | null>(localStorage.getItem(STORAGE_KEYS.PROFILE), null)
+  );
+
   return {
-    profile: normalizeStoredProfile(safeParse<StudentProfile | null>(localStorage.getItem(STORAGE_KEYS.PROFILE), null)),
+    profile: storedProfile ?? createDefaultGuestProfile(),
     lessonProgress: safeParse<Record<string, LessonProgressRecord>>(localStorage.getItem(STORAGE_KEYS.LESSONS), {}),
     vocabProgress: safeParse<Record<string, VocabProgressRecord>>(localStorage.getItem(STORAGE_KEYS.VOCAB), {}),
     conversations: safeParse<ConversationSession[]>(localStorage.getItem(STORAGE_KEYS.CONVERSATIONS), []),
@@ -288,18 +314,9 @@ export function loadLocalWorkspaceState(): LocalWorkspaceState {
     offlineLessons: safeParse<Record<string, LessonModule>>(localStorage.getItem(STORAGE_KEYS.OFFLINE_BUNDLES), {}),
     certificates: safeParse<CertificateRecord[]>(localStorage.getItem(STORAGE_KEYS.CERTIFICATES), []),
     calendarEvents: safeParse<LearningCalendarEvent[]>(localStorage.getItem(STORAGE_KEYS.CALENDAR), []),
-    communityPosts: safeParse<CommunityPost[]>(
-      localStorage.getItem(STORAGE_KEYS.COMMUNITY),
-      DEFAULT_COMMUNITY_POSTS
-    ),
-    languageRooms: safeParse<LanguageRoom[]>(
-      localStorage.getItem(STORAGE_KEYS.ROOMS),
-      DEFAULT_LANGUAGE_ROOMS
-    ),
-    announcements: safeParse<PlatformAnnouncement[]>(
-      localStorage.getItem(STORAGE_KEYS.ANNOUNCEMENTS),
-      DEFAULT_ANNOUNCEMENTS
-    ),
+    communityPosts: storedPosts.length > 0 ? storedPosts : DEFAULT_COMMUNITY_POSTS,
+    languageRooms: storedRooms.length > 0 ? storedRooms : DEFAULT_LANGUAGE_ROOMS,
+    announcements: DEFAULT_ANNOUNCEMENTS,
     pricingConfig: DEFAULT_PRICING_CONFIG,
   };
 }
@@ -341,7 +358,7 @@ export function exportWorkspaceJson(state: LocalWorkspaceState): string {
 }
 
 // ---------------------------------------------------------------------------
-// Firestore Synchronization Helpers (strictly matching firestore.rules)
+// Firestore Synchronization Helpers
 // ---------------------------------------------------------------------------
 
 export async function syncProfileToFirestore(uid: string, profile: StudentProfile): Promise<void> {
@@ -356,11 +373,11 @@ export async function syncProfileToFirestore(uid: string, profile: StudentProfil
         uid: clean.uid,
         fullName: clean.fullName,
         email: clean.email,
-        targetLanguage: clean.targetLanguage,
-        explanationLanguage: clean.explanationLanguage,
+        targetLanguage: 'english',
+        explanationLanguage: 'english',
         goals: clean.goals,
         englishLevel: clean.englishLevel,
-        arabicLevel: clean.arabicLevel,
+        arabicLevel: 'A1',
         streakDays: clean.streakDays,
         totalStudyMinutes: clean.totalStudyMinutes,
         lessonsCompletedCount: clean.lessonsCompletedCount,
@@ -374,6 +391,7 @@ export async function syncProfileToFirestore(uid: string, profile: StudentProfil
         subscriptionStatus: 'active',
         xpPoints: Math.min(250, clean.xpPoints),
         badges: [],
+        completedRoadmapStepIds: clean.completedRoadmapStepIds ?? [],
         blockedUserIds: clean.blockedUserIds,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -385,11 +403,11 @@ export async function syncProfileToFirestore(uid: string, profile: StudentProfil
       await updateDoc(ref, {
         fullName: clean.fullName,
         email: clean.email,
-        targetLanguage: clean.targetLanguage,
-        explanationLanguage: clean.explanationLanguage,
+        targetLanguage: 'english',
+        explanationLanguage: 'english',
         goals: clean.goals,
         englishLevel: clean.englishLevel,
-        arabicLevel: clean.arabicLevel,
+        arabicLevel: 'A1',
         streakDays: clean.streakDays,
         totalStudyMinutes: clean.totalStudyMinutes,
         lessonsCompletedCount: clean.lessonsCompletedCount,
@@ -400,6 +418,7 @@ export async function syncProfileToFirestore(uid: string, profile: StudentProfil
         theme: clean.theme,
         xpPoints: boundedXp,
         badges: clean.badges,
+        completedRoadmapStepIds: clean.completedRoadmapStepIds ?? [],
         blockedUserIds: clean.blockedUserIds,
         updatedAt: serverTimestamp(),
       });
@@ -420,7 +439,7 @@ export async function syncLessonProgressToFirestore(
     const payload = {
       userId: uid,
       lessonId: record.lessonId,
-      language: record.language,
+      language: 'english',
       cefrLevel: record.cefrLevel,
       completed: record.completed,
       quizScore: Math.max(0, Math.min(100, record.quizScore)),
@@ -460,7 +479,7 @@ export async function syncVocabProgressToFirestore(
       await setDoc(ref, {
         userId: uid,
         wordId: record.wordId,
-        language: record.language,
+        language: 'english',
         mastery: Math.max(0, Math.min(100, Math.round(record.mastery))),
         reviewCount: Math.max(0, Math.min(10000, Math.round(record.reviewCount))),
         updatedAt: serverTimestamp(),
@@ -487,7 +506,7 @@ export async function syncAssessmentToFirestore(
   try {
     await setDoc(ref, {
       userId: uid,
-      language: report.language,
+      language: 'english',
       calculatedLevel: report.calculatedLevel,
       overallScore: report.overallScore,
       grammarScore: report.grammarScore,
@@ -519,10 +538,10 @@ export async function syncConversationMessageToFirestore(
       await setDoc(sessRef, {
         userId: uid,
         sessionId: safeSessionId,
-        language: session.language,
+        language: 'english',
         scenario: session.scenario.slice(0, 80),
         cefrLevel: session.cefrLevel,
-        explanationLanguage: session.explanationLanguage,
+        explanationLanguage: 'english',
         title: session.title.slice(0, 140),
         messageCount: session.messageCount,
         lastMessagePreview: session.lastMessagePreview.slice(0, 300),
@@ -534,7 +553,6 @@ export async function syncConversationMessageToFirestore(
         title: session.title.slice(0, 140),
         messageCount: session.messageCount,
         lastMessagePreview: session.lastMessagePreview.slice(0, 300),
-        explanationLanguage: session.explanationLanguage,
         updatedAt: serverTimestamp(),
       });
     }
@@ -545,7 +563,7 @@ export async function syncConversationMessageToFirestore(
       role: message.role,
       content: message.content.slice(0, 4000),
       correction: message.correction.slice(0, 1500),
-      somaliExplanation: message.somaliExplanation.slice(0, 1500),
+      somaliExplanation: '',
       naturalExpression: message.naturalExpression.slice(0, 1000),
       createdAt: serverTimestamp(),
     });
@@ -569,7 +587,7 @@ export async function syncCalendarEventToFirestore(
         eventId: safeId,
         title: ev.title.slice(0, 140),
         category: ev.category,
-        language: ev.language,
+        language: 'english',
         scheduledDate: ev.scheduledDate.slice(0, 20),
         scheduledTime: ev.scheduledTime.slice(0, 10),
         completed: ev.completed,
@@ -580,7 +598,7 @@ export async function syncCalendarEventToFirestore(
       await updateDoc(ref, {
         title: ev.title.slice(0, 140),
         category: ev.category,
-        language: ev.language,
+        language: 'english',
         scheduledDate: ev.scheduledDate.slice(0, 20),
         scheduledTime: ev.scheduledTime.slice(0, 10),
         completed: ev.completed,
@@ -610,7 +628,7 @@ export async function syncCertificateToFirestore(uid: string, cert: CertificateR
       certId: safeId,
       userId: uid,
       studentName: cert.studentName.slice(0, 120),
-      language: cert.language,
+      language: 'english',
       cefrLevel: cert.cefrLevel,
       finalScore: Math.max(70, Math.min(100, Math.round(cert.finalScore))),
       issuer: 'LinguaMaster Online Academy',
@@ -633,8 +651,8 @@ export async function lookupCertificateFromFirestore(certId: string): Promise<Ce
     return {
       certId: String(d.certId ?? snap.id),
       userId: String(d.userId ?? ''),
-      studentName: String(d.studentName ?? 'Student'),
-      language: d.language === 'arabic' ? 'arabic' : 'english',
+      studentName: String(d.studentName ?? 'Learner'),
+      language: 'english',
       cefrLevel: d.cefrLevel ?? 'A1',
       finalScore: Number(d.finalScore ?? 0),
       issuer: String(d.issuer ?? 'LinguaMaster Online Academy'),
@@ -657,7 +675,7 @@ export async function syncLeaderboardToFirestore(uid: string, profile: StudentPr
         uid,
         displayName: profile.fullName.slice(0, 120),
         englishLevel: profile.englishLevel,
-        arabicLevel: profile.arabicLevel,
+        arabicLevel: 'A1',
         xpPoints: Math.min(250, Math.max(0, Math.round(profile.xpPoints))),
         streakDays: Math.max(0, Math.round(profile.streakDays)),
         badgesCount: Math.min(40, profile.badges.length),
@@ -671,7 +689,7 @@ export async function syncLeaderboardToFirestore(uid: string, profile: StudentPr
       await updateDoc(ref, {
         displayName: profile.fullName.slice(0, 120),
         englishLevel: profile.englishLevel,
-        arabicLevel: profile.arabicLevel,
+        arabicLevel: 'A1',
         xpPoints: boundedXp,
         streakDays: Math.max(0, Math.round(profile.streakDays)),
         badgesCount: Math.min(40, profile.badges.length),
@@ -702,7 +720,7 @@ export async function createCommunityPostInFirestore(params: {
       authorName: params.authorName.slice(0, 120),
       authorLevel: params.authorLevel,
       category: params.category,
-      language: params.language,
+      language: 'english',
       title: params.title.trim().slice(0, 160),
       body: params.body.trim().slice(0, 3000),
       likesCount: 0,
@@ -771,7 +789,7 @@ export async function fetchRepliesForPost(postId: string): Promise<CommunityRepl
         replyId: String(data.replyId ?? d.id),
         postId: String(data.postId ?? safePostId),
         authorId: String(data.authorId ?? ''),
-        authorName: String(data.authorName ?? 'Student'),
+        authorName: String(data.authorName ?? 'Learner'),
         body: String(data.body ?? ''),
         hiddenByModerator: Boolean(data.hiddenByModerator),
         createdAtIso: data.createdAt?.toDate ? data.createdAt.toDate().toISOString() : new Date().toISOString(),
@@ -789,7 +807,7 @@ export async function createLanguageRoomInFirestore(room: LanguageRoom): Promise
     await setDoc(doc(db, 'languageRooms', safeId), {
       roomId: safeId,
       title: room.title.slice(0, 120),
-      language: room.language,
+      language: 'english',
       levelTier: room.levelTier,
       proOnly: room.proOnly,
       topic: room.topic.slice(0, 240),
@@ -877,13 +895,13 @@ export async function saveCatalogLessonInFirestore(lesson: CatalogLessonRecord):
   try {
     await setDoc(doc(db, 'catalogLessons', safeId), {
       lessonId: safeId,
-      language: lesson.language,
+      language: 'english',
       cefrLevel: lesson.cefrLevel,
       title: lesson.title.slice(0, 160),
       subtitle: lesson.subtitle.slice(0, 300),
       grammarTopic: lesson.grammarTopic.slice(0, 160),
       grammarSummary: lesson.grammarSummary.slice(0, 1200),
-      somaliExplanation: lesson.somaliExplanation.slice(0, 1200),
+      somaliExplanation: '',
       active: lesson.active,
       updatedAt: serverTimestamp(),
     });
@@ -910,8 +928,6 @@ export async function savePricingConfigInFirestore(pricing: PlatformPricingConfi
   }
 }
 
-// Live Firestore Listeners with Structured Error Handling
-
 export function subscribeLeaderboard(
   onData: (entries: LeaderboardEntry[]) => void,
   onError?: (err: Error) => void
@@ -930,9 +946,8 @@ export function subscribeLeaderboard(
         const data = d.data();
         return {
           uid: String(data.uid ?? d.id),
-          displayName: String(data.displayName ?? 'Scholar'),
+          displayName: String(data.displayName ?? 'Learner'),
           englishLevel: data.englishLevel ?? 'A1',
-          arabicLevel: data.arabicLevel ?? 'A1',
           xpPoints: Number(data.xpPoints ?? 0),
           streakDays: Number(data.streakDays ?? 1),
           badgesCount: Number(data.badgesCount ?? 0),
@@ -959,28 +974,28 @@ export function subscribeCommunityPosts(onData: (posts: CommunityPost[]) => void
   return onSnapshot(
     q,
     (snap) => {
-      const posts: CommunityPost[] = snap.docs.map((d) => {
-        const data = d.data();
-        return {
-          postId: String(data.postId ?? d.id),
-          authorId: String(data.authorId ?? ''),
-          authorName: String(data.authorName ?? 'Student'),
-          authorLevel: data.authorLevel ?? 'A1',
-          category: data.category ?? 'english',
-          language: data.language === 'arabic' ? 'arabic' : 'english',
-          title: String(data.title ?? ''),
-          body: String(data.body ?? ''),
-          likesCount: Number(data.likesCount ?? 0),
-          hiddenByModerator: Boolean(data.hiddenByModerator),
-          createdAtIso: data.createdAt?.toDate ? data.createdAt.toDate().toISOString() : new Date().toISOString(),
-          updatedAtIso: data.updatedAt?.toDate ? data.updatedAt.toDate().toISOString() : new Date().toISOString(),
-        };
-      });
+      const posts: CommunityPost[] = snap.docs
+        .map((d) => {
+          const data = d.data();
+          return {
+            postId: String(data.postId ?? d.id),
+            authorId: String(data.authorId ?? ''),
+            authorName: String(data.authorName ?? 'Learner'),
+            authorLevel: data.authorLevel ?? 'A1',
+            category: data.category === 'arabic' ? 'english' : (data.category ?? 'english'),
+            language: 'english' as const,
+            title: String(data.title ?? ''),
+            body: String(data.body ?? ''),
+            likesCount: Number(data.likesCount ?? 0),
+            hiddenByModerator: Boolean(data.hiddenByModerator),
+            createdAtIso: data.createdAt?.toDate ? data.createdAt.toDate().toISOString() : new Date().toISOString(),
+            updatedAtIso: data.updatedAt?.toDate ? data.updatedAt.toDate().toISOString() : new Date().toISOString(),
+          };
+        })
+        .filter((p) => p.title.length > 0);
       onData(posts);
     },
-    () => {
-      // keep existing local/default posts on offline/permission edge
-    }
+    () => {}
   );
 }
 
@@ -1021,23 +1036,25 @@ export function subscribeLanguageRooms(onData: (rooms: LanguageRoom[]) => void):
   return onSnapshot(
     q,
     (snap) => {
-      const items: LanguageRoom[] = snap.docs.map((d) => {
-        const data = d.data();
-        return {
-          roomId: String(data.roomId ?? d.id),
-          title: String(data.title ?? ''),
-          language: data.language === 'arabic' ? 'arabic' : 'english',
-          levelTier: data.levelTier ?? 'beginner',
-          proOnly: Boolean(data.proOnly),
-          topic: String(data.topic ?? ''),
-          hostId: String(data.hostId ?? ''),
-          hostName: String(data.hostName ?? 'Host'),
-          scheduledFor: String(data.scheduledFor ?? 'Live'),
-          status: data.status ?? 'live',
-          createdAtIso: data.createdAt?.toDate ? data.createdAt.toDate().toISOString() : new Date().toISOString(),
-          updatedAtIso: data.updatedAt?.toDate ? data.updatedAt.toDate().toISOString() : new Date().toISOString(),
-        };
-      });
+      const items: LanguageRoom[] = snap.docs
+        .filter((d) => d.data().language !== 'arabic')
+        .map((d) => {
+          const data = d.data();
+          return {
+            roomId: String(data.roomId ?? d.id),
+            title: String(data.title ?? ''),
+            language: 'english',
+            levelTier: data.levelTier ?? 'beginner',
+            proOnly: Boolean(data.proOnly),
+            topic: String(data.topic ?? ''),
+            hostId: String(data.hostId ?? ''),
+            hostName: String(data.hostName ?? 'Host'),
+            scheduledFor: String(data.scheduledFor ?? 'Live'),
+            status: data.status ?? 'live',
+            createdAtIso: data.createdAt?.toDate ? data.createdAt.toDate().toISOString() : new Date().toISOString(),
+            updatedAtIso: data.updatedAt?.toDate ? data.updatedAt.toDate().toISOString() : new Date().toISOString(),
+          };
+        });
       onData(items);
     },
     () => {}
@@ -1075,13 +1092,11 @@ export async function loadUserFromFirestore(uid: string): Promise<Partial<LocalW
     const raw = userSnap.data();
     const profile: StudentProfile = {
       uid,
-      fullName: String(raw.fullName ?? 'Student'),
+      fullName: String(raw.fullName ?? 'Learner'),
       email: String(raw.email ?? ''),
-      targetLanguage: raw.targetLanguage === 'arabic' ? 'arabic' : 'english',
-      explanationLanguage: raw.explanationLanguage === 'english' ? 'english' : 'somali',
+      targetLanguage: 'english',
       goals: Array.isArray(raw.goals) ? raw.goals.map(String) : [],
       englishLevel: raw.englishLevel ?? 'A1',
-      arabicLevel: raw.arabicLevel ?? 'A1',
       streakDays: Number(raw.streakDays ?? 1),
       totalStudyMinutes: Number(raw.totalStudyMinutes ?? 0),
       lessonsCompletedCount: Number(raw.lessonsCompletedCount ?? 0),
@@ -1095,6 +1110,7 @@ export async function loadUserFromFirestore(uid: string): Promise<Partial<LocalW
       subscriptionStatus: raw.subscriptionStatus ?? 'active',
       xpPoints: Number(raw.xpPoints ?? 0),
       badges: Array.isArray(raw.badges) ? raw.badges.map(String) : [],
+      completedRoadmapStepIds: Array.isArray(raw.completedRoadmapStepIds) ? raw.completedRoadmapStepIds.map(String) : [],
       blockedUserIds: Array.isArray(raw.blockedUserIds) ? raw.blockedUserIds.map(String) : [],
     };
 
@@ -1104,9 +1120,10 @@ export async function loadUserFromFirestore(uid: string): Promise<Partial<LocalW
     const lessonProgress: Record<string, LessonProgressRecord> = {};
     lessonSnap.forEach((d) => {
       const data = d.data();
+      if (data.language === 'arabic') return;
       lessonProgress[d.id] = {
         lessonId: String(data.lessonId ?? d.id),
-        language: data.language === 'arabic' ? 'arabic' : 'english',
+        language: 'english',
         cefrLevel: data.cefrLevel ?? 'A1',
         completed: Boolean(data.completed),
         quizScore: Number(data.quizScore ?? 0),
@@ -1124,9 +1141,10 @@ export async function loadUserFromFirestore(uid: string): Promise<Partial<LocalW
     const vocabProgress: Record<string, VocabProgressRecord> = {};
     vocabSnap.forEach((d) => {
       const data = d.data();
+      if (data.language === 'arabic') return;
       vocabProgress[d.id] = {
         wordId: String(data.wordId ?? d.id),
-        language: data.language === 'arabic' ? 'arabic' : 'english',
+        language: 'english',
         mastery: Number(data.mastery ?? 0),
         reviewCount: Number(data.reviewCount ?? 0),
         updatedAtIso: new Date().toISOString(),
@@ -1136,37 +1154,41 @@ export async function loadUserFromFirestore(uid: string): Promise<Partial<LocalW
     const calSnap = await getDocs(
       query(collection(db, 'users', uid, 'calendarEvents'), where('userId', '==', uid))
     );
-    const calendarEvents: LearningCalendarEvent[] = calSnap.docs.map((d) => {
-      const data = d.data();
-      return {
-        eventId: String(data.eventId ?? d.id),
-        title: String(data.title ?? ''),
-        category: data.category ?? 'custom',
-        language: data.language === 'arabic' ? 'arabic' : 'english',
-        scheduledDate: String(data.scheduledDate ?? ''),
-        scheduledTime: String(data.scheduledTime ?? '18:00'),
-        completed: Boolean(data.completed),
-        createdAtIso: new Date().toISOString(),
-        updatedAtIso: new Date().toISOString(),
-      };
-    });
+    const calendarEvents: LearningCalendarEvent[] = calSnap.docs
+      .filter((d) => d.data().language !== 'arabic')
+      .map((d) => {
+        const data = d.data();
+        return {
+          eventId: String(data.eventId ?? d.id),
+          title: String(data.title ?? ''),
+          category: data.category ?? 'custom',
+          language: 'english',
+          scheduledDate: String(data.scheduledDate ?? ''),
+          scheduledTime: String(data.scheduledTime ?? '18:00'),
+          completed: Boolean(data.completed),
+          createdAtIso: new Date().toISOString(),
+          updatedAtIso: new Date().toISOString(),
+        };
+      });
 
     const certSnap = await getDocs(query(collection(db, 'certificates'), where('userId', '==', uid)));
-    const certificates: CertificateRecord[] = certSnap.docs.map((d) => {
-      const data = d.data();
-      return {
-        certId: String(data.certId ?? d.id),
-        userId: String(data.userId ?? uid),
-        studentName: String(data.studentName ?? profile.fullName),
-        language: data.language === 'arabic' ? 'arabic' : 'english',
-        cefrLevel: data.cefrLevel ?? 'A1',
-        finalScore: Number(data.finalScore ?? 0),
-        issuer: String(data.issuer ?? 'LinguaMaster Online Academy'),
-        accredited: Boolean(data.accredited),
-        revoked: Boolean(data.revoked),
-        issuedAtIso: data.issuedAt?.toDate ? data.issuedAt.toDate().toISOString() : new Date().toISOString(),
-      };
-    });
+    const certificates: CertificateRecord[] = certSnap.docs
+      .filter((d) => d.data().language !== 'arabic')
+      .map((d) => {
+        const data = d.data();
+        return {
+          certId: String(data.certId ?? d.id),
+          userId: String(data.userId ?? uid),
+          studentName: String(data.studentName ?? profile.fullName),
+          language: 'english',
+          cefrLevel: data.cefrLevel ?? 'A1',
+          finalScore: Number(data.finalScore ?? 0),
+          issuer: String(data.issuer ?? 'LinguaMaster Online Academy'),
+          accredited: Boolean(data.accredited),
+          revoked: Boolean(data.revoked),
+          issuedAtIso: data.issuedAt?.toDate ? data.issuedAt.toDate().toISOString() : new Date().toISOString(),
+        };
+      });
 
     const convSnap = await getDocs(
       query(
@@ -1178,6 +1200,7 @@ export async function loadUserFromFirestore(uid: string): Promise<Partial<LocalW
     const conversations: ConversationSession[] = [];
     for (const d of convSnap.docs.slice(0, 12)) {
       const data = d.data();
+      if (data.language === 'arabic') continue;
       const msgsSnap = await getDocs(
         query(
           collection(db, 'users', uid, 'conversations', d.id, 'messages'),
@@ -1192,17 +1215,15 @@ export async function loadUserFromFirestore(uid: string): Promise<Partial<LocalW
           role: md.role === 'user' ? 'user' : 'assistant',
           content: String(md.content ?? ''),
           correction: String(md.correction ?? ''),
-          somaliExplanation: String(md.somaliExplanation ?? ''),
           naturalExpression: String(md.naturalExpression ?? ''),
           createdAtIso: new Date().toISOString(),
         };
       });
       conversations.push({
         sessionId: d.id,
-        language: data.language === 'arabic' ? 'arabic' : 'english',
-        scenario: data.scenario ?? 'university',
+        language: 'english',
+        scenario: data.scenario ?? 'everyday',
         cefrLevel: data.cefrLevel ?? 'A1',
-        explanationLanguage: data.explanationLanguage === 'english' ? 'english' : 'somali',
         title: String(data.title ?? 'Conversation'),
         messageCount: Number(data.messageCount ?? messages.length),
         lastMessagePreview: String(data.lastMessagePreview ?? ''),

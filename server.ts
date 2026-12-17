@@ -17,6 +17,13 @@ import type {
   SubscriptionTier,
   TransactionRecord,
 } from './src/types/lingua';
+import {
+  buildEvcUssdCode,
+  isValidTransactionRef,
+  maskMerchantPhone,
+  normalizeSomaliPhone,
+  normalizeTransactionRef,
+} from './src/utils/checkoutSecurity';
 import { computeRevenueAnalytics, getEffectiveTier } from './src/utils/subscriptionEngine';
 import { hashClientIp, verifyFirebaseBearerToken } from './server/firebaseAuth';
 import {
@@ -37,6 +44,36 @@ dotenv.config();
 
 const PORT = Number(process.env.PORT || 3000);
 const isProduction = process.env.NODE_ENV === 'production';
+const CHECKOUT_HMAC_SECRET =
+  process.env.CHECKOUT_HMAC_SECRET?.trim() ||
+  process.env.SESSION_SECRET?.trim() ||
+  crypto.randomBytes(32).toString('hex');
+
+const evcActionTimestamps = new Map<string, number[]>();
+
+function isRateLimitedEvc(userId: string, maxRequests = 12, windowMs = 600_000): boolean {
+  const now = Date.now();
+  const prev = (evcActionTimestamps.get(userId) ?? []).filter((ts) => now - ts < windowMs);
+  if (prev.length >= maxRequests) {
+    evcActionTimestamps.set(userId, prev);
+    return true;
+  }
+  prev.push(now);
+  evcActionTimestamps.set(userId, prev);
+  return false;
+}
+
+function signCheckoutIntent(payload: {
+  intentId: string;
+  userId: string;
+  plan: string;
+  amountUsd: number;
+  senderPhone: string;
+  expiresAtMs: number;
+}): string {
+  const body = `${payload.intentId}|${payload.userId}|${payload.plan}|${payload.amountUsd.toFixed(2)}|${payload.senderPhone}|${payload.expiresAtMs}`;
+  return crypto.createHmac('sha256', CHECKOUT_HMAC_SECRET).update(body).digest('hex');
+}
 
 function getAiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -53,12 +90,8 @@ function getAiClient(): GoogleGenAI | null {
   });
 }
 
-function validateLanguage(val: unknown): val is 'english' | 'arabic' {
-  return val === 'english' || val === 'arabic';
-}
-
-function validateExplanationLanguage(val: unknown): val is 'somali' | 'english' {
-  return val === 'somali' || val === 'english';
+function validateLanguage(val: unknown): val is 'english' {
+  return val === 'english';
 }
 
 function validateCefr(val: unknown): val is CefrLevel {
@@ -196,13 +229,42 @@ interface RoomSocketMeta {
   lastSentAtMs: number;
 }
 
+interface DuoQueueEntry {
+  ws: WebSocket;
+  userId: string;
+  userName: string;
+  userLevel: CefrLevel;
+  topic: string;
+  queuedAtMs: number;
+}
+
+function generateInviteCode(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let code = '';
+  for (let i = 0; i < 4; i++) {
+    code += chars[crypto.randomInt(0, chars.length)];
+  }
+  return `LM-${code}`;
+}
+
 function setupLanguageRoomSockets(server: http.Server): void {
   const wss = new WebSocketServer({ server, path: '/ws/rooms' });
   const rooms = new Map<string, Set<RoomSocketMeta>>();
+  const roomLimits = new Map<string, { maxSeats: number; inviteCode?: string; topic?: string }>();
+  const inviteCodeToRoomId = new Map<string, string>();
+  const duoQueue: DuoQueueEntry[] = [];
+
+  const removeFromDuoQueue = (ws: WebSocket) => {
+    const idx = duoQueue.findIndex((entry) => entry.ws === ws);
+    if (idx !== -1) {
+      duoQueue.splice(idx, 1);
+    }
+  };
 
   const broadcastPresence = (roomId: string) => {
     const members = rooms.get(roomId);
     if (!members) return;
+    const limitInfo = roomLimits.get(roomId);
     const participants = Array.from(members).map((m) => ({
       userId: m.userId,
       userName: m.userName,
@@ -213,6 +275,9 @@ function setupLanguageRoomSockets(server: http.Server): void {
       roomId,
       participants,
       count: participants.length,
+      maxSeats: limitInfo?.maxSeats ?? null,
+      inviteCode: limitInfo?.inviteCode ?? null,
+      topic: limitInfo?.topic ?? null,
     });
     members.forEach((m) => {
       if (m.ws.readyState === WebSocket.OPEN) {
@@ -225,17 +290,84 @@ function setupLanguageRoomSockets(server: http.Server): void {
     let clientMeta: RoomSocketMeta | null = null;
 
     const detachCurrent = () => {
+      removeFromDuoQueue(ws);
       if (!clientMeta) return;
-      const set = rooms.get(clientMeta.roomId);
+      const prevRoomId = clientMeta.roomId;
+      const set = rooms.get(prevRoomId);
       if (set) {
         set.delete(clientMeta);
         if (set.size === 0) {
-          rooms.delete(clientMeta.roomId);
+          rooms.delete(prevRoomId);
+          const meta = roomLimits.get(prevRoomId);
+          if (meta?.inviteCode) {
+            inviteCodeToRoomId.delete(meta.inviteCode);
+          }
+          roomLimits.delete(prevRoomId);
         } else {
-          broadcastPresence(clientMeta.roomId);
+          broadcastPresence(prevRoomId);
         }
       }
       clientMeta = null;
+    };
+
+    const joinResolvedRoom = (params: {
+      roomId: string;
+      userId: string;
+      userName: string;
+      userLevel: CefrLevel;
+      maxSeats?: number;
+      inviteCode?: string;
+      topic?: string;
+    }): boolean => {
+      const existingSet = rooms.get(params.roomId);
+      const limit = params.maxSeats ?? roomLimits.get(params.roomId)?.maxSeats ?? (params.roomId.startsWith('duo_') ? 2 : 100);
+      const distinctUsers = new Set(Array.from(existingSet ?? []).map((m) => m.userId));
+
+      if (existingSet && limit === 2 && !distinctUsers.has(params.userId) && distinctUsers.size >= 2) {
+        ws.send(
+          JSON.stringify({
+            type: 'room:full',
+            roomId: params.roomId,
+            error: 'This 1-on-1 conversation room already has 2 speakers.',
+          })
+        );
+        return false;
+      }
+
+      detachCurrent();
+
+      const meta: RoomSocketMeta = {
+        ws,
+        roomId: params.roomId,
+        userId: params.userId,
+        userName: params.userName,
+        userLevel: params.userLevel,
+        lastSentAtMs: 0,
+      };
+      clientMeta = meta;
+
+      if (!rooms.has(params.roomId)) {
+        rooms.set(params.roomId, new Set());
+      }
+      if (params.maxSeats || !roomLimits.has(params.roomId)) {
+        const currentLimit = roomLimits.get(params.roomId);
+        roomLimits.set(params.roomId, {
+          maxSeats: params.maxSeats ?? currentLimit?.maxSeats ?? (params.roomId.startsWith('duo_') ? 2 : 100),
+          inviteCode: params.inviteCode ?? currentLimit?.inviteCode,
+          topic: params.topic ?? currentLimit?.topic,
+        });
+      }
+      rooms.get(params.roomId)!.add(meta);
+
+      ws.send(
+        JSON.stringify({
+          type: 'room:history',
+          roomId: params.roomId,
+          messages: getRoomHistory(params.roomId),
+        })
+      );
+      broadcastPresence(params.roomId);
+      return true;
     };
 
     ws.on('message', (raw) => {
@@ -243,50 +375,176 @@ function setupLanguageRoomSockets(server: http.Server): void {
         const msg = JSON.parse(raw.toString()) as {
           type?: string;
           roomId?: string;
+          inviteCode?: string;
+          topic?: string;
           userId?: string;
           userName?: string;
           userLevel?: CefrLevel;
           text?: string;
           messageId?: string;
           isVoiceTranscript?: boolean;
-          proOnly?: boolean;
-          authToken?: string;
+          isTyping?: boolean;
         };
+
+        const safeUid = String(msg.userId ?? `guest_${crypto.randomUUID().slice(0, 8)}`)
+          .replace(/[^a-zA-Z0-9_-]/g, '')
+          .slice(0, 128);
+        const safeName = String(msg.userName ?? 'Learner').trim().slice(0, 80) || 'Learner';
+        const safeLevel: CefrLevel = validateCefr(msg.userLevel) ? msg.userLevel : 'A1';
+
+        if (msg.type === 'duo:find') {
+          detachCurrent();
+          const partnerIdx = duoQueue.findIndex(
+            (q) => q.ws.readyState === WebSocket.OPEN && q.userId !== safeUid
+          );
+
+          if (partnerIdx !== -1) {
+            const partner = duoQueue.splice(partnerIdx, 1)[0];
+            const duoRoomId = `duo_${crypto.randomUUID().slice(0, 10)}`;
+            const sharedTopic = String(msg.topic || partner.topic || 'Everyday English Talk').trim().slice(0, 140);
+
+            roomLimits.set(duoRoomId, { maxSeats: 2, topic: sharedTopic });
+            rooms.set(duoRoomId, new Set());
+
+            // Connect partner socket if waiting
+            const partnerMeta: RoomSocketMeta = {
+              ws: partner.ws,
+              roomId: duoRoomId,
+              userId: partner.userId,
+              userName: partner.userName,
+              userLevel: partner.userLevel,
+              lastSentAtMs: 0,
+            };
+            rooms.get(duoRoomId)!.add(partnerMeta);
+
+            // Notify partner first, then join current user
+            if (partner.ws.readyState === WebSocket.OPEN) {
+              partner.ws.send(
+                JSON.stringify({
+                  type: 'duo:matched',
+                  roomId: duoRoomId,
+                  partnerName: safeName,
+                  partnerLevel: safeLevel,
+                  topic: sharedTopic,
+                  maxSeats: 2,
+                })
+              );
+            }
+
+            joinResolvedRoom({
+              roomId: duoRoomId,
+              userId: safeUid,
+              userName: safeName,
+              userLevel: safeLevel,
+              maxSeats: 2,
+              topic: sharedTopic,
+            });
+
+            ws.send(
+              JSON.stringify({
+                type: 'duo:matched',
+                roomId: duoRoomId,
+                partnerName: partner.userName,
+                partnerLevel: partner.userLevel,
+                topic: sharedTopic,
+                maxSeats: 2,
+              })
+            );
+            return;
+          }
+
+          duoQueue.push({
+            ws,
+            userId: safeUid,
+            userName: safeName,
+            userLevel: safeLevel,
+            topic: String(msg.topic || 'Everyday English Talk').trim().slice(0, 140),
+            queuedAtMs: Date.now(),
+          });
+          ws.send(JSON.stringify({ type: 'duo:waiting', queueSize: duoQueue.length }));
+          return;
+        }
+
+        if (msg.type === 'duo:cancel_find') {
+          removeFromDuoQueue(ws);
+          ws.send(JSON.stringify({ type: 'duo:cancelled' }));
+          return;
+        }
+
+        if (msg.type === 'duo:create') {
+          const code = generateInviteCode();
+          const duoRoomId = `duo_${code.replace(/[^A-Z0-9]/g, '').toLowerCase()}_${crypto.randomUUID().slice(0, 4)}`;
+          const topic = String(msg.topic || '1-on-1 Practice With a Friend').trim().slice(0, 140);
+          inviteCodeToRoomId.set(code, duoRoomId);
+
+          joinResolvedRoom({
+            roomId: duoRoomId,
+            userId: safeUid,
+            userName: safeName,
+            userLevel: safeLevel,
+            maxSeats: 2,
+            inviteCode: code,
+            topic,
+          });
+
+          ws.send(
+            JSON.stringify({
+              type: 'duo:created',
+              roomId: duoRoomId,
+              inviteCode: code,
+              topic,
+              maxSeats: 2,
+            })
+          );
+          return;
+        }
+
+        if (msg.type === 'duo:join') {
+          const rawCode = String(msg.inviteCode ?? '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+          const normalizedCode = rawCode.startsWith('LM-') ? rawCode : rawCode.length === 4 ? `LM-${rawCode}` : rawCode;
+          const targetRoomId = inviteCodeToRoomId.get(normalizedCode);
+          if (!targetRoomId) {
+            ws.send(
+              JSON.stringify({
+                type: 'room:error',
+                error: 'Invite code not found or room closed. Ask your friend for a fresh code.',
+              })
+            );
+            return;
+          }
+
+          const joined = joinResolvedRoom({
+            roomId: targetRoomId,
+            userId: safeUid,
+            userName: safeName,
+            userLevel: safeLevel,
+            maxSeats: 2,
+            inviteCode: normalizedCode,
+          });
+          if (joined) {
+            const info = roomLimits.get(targetRoomId);
+            ws.send(
+              JSON.stringify({
+                type: 'duo:joined',
+                roomId: targetRoomId,
+                inviteCode: normalizedCode,
+                topic: info?.topic ?? '1-on-1 Friend Conversation',
+                maxSeats: 2,
+              })
+            );
+          }
+          return;
+        }
 
         if (msg.type === 'room:join') {
           const roomId = String(msg.roomId ?? '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
           if (!roomId) return;
-
-          detachCurrent();
-
-          const safeUid = String(msg.userId ?? `guest_${crypto.randomUUID().slice(0, 8)}`)
-            .replace(/[^a-zA-Z0-9_-]/g, '')
-            .slice(0, 128);
-          const safeName = String(msg.userName ?? 'University Student').trim().slice(0, 80) || 'Student';
-          const safeLevel: CefrLevel = validateCefr(msg.userLevel) ? msg.userLevel : 'A1';
-
-          clientMeta = {
-            ws,
+          joinResolvedRoom({
             roomId,
             userId: safeUid,
             userName: safeName,
             userLevel: safeLevel,
-            lastSentAtMs: 0,
-          };
-
-          if (!rooms.has(roomId)) {
-            rooms.set(roomId, new Set());
-          }
-          rooms.get(roomId)!.add(clientMeta);
-
-          ws.send(
-            JSON.stringify({
-              type: 'room:history',
-              roomId,
-              messages: getRoomHistory(roomId),
-            })
-          );
-          broadcastPresence(roomId);
+          });
           return;
         }
 
@@ -295,31 +553,59 @@ function setupLanguageRoomSockets(server: http.Server): void {
           return;
         }
 
-        if (msg.type === 'room:message' && clientMeta) {
+        if (msg.type === 'room:typing') {
+          const targetRoomId = clientMeta?.roomId ?? (typeof msg.roomId === 'string' ? msg.roomId : '');
+          if (!targetRoomId) return;
+          const members = rooms.get(targetRoomId);
+          const outgoing = JSON.stringify({
+            type: 'room:typing',
+            roomId: targetRoomId,
+            userId: clientMeta?.userId ?? safeUid,
+            userName: clientMeta?.userName ?? safeName,
+            isTyping: Boolean(msg.isTyping),
+          });
+          members?.forEach((m) => {
+            if (m.ws !== ws && m.ws.readyState === WebSocket.OPEN) {
+              m.ws.send(outgoing);
+            }
+          });
+          return;
+        }
+
+        if (msg.type === 'room:message') {
+          // Support both tracked clientMeta and matched duo room members
+          let activeMeta = clientMeta;
+          if (!activeMeta && typeof msg.roomId === 'string') {
+            const set = rooms.get(msg.roomId);
+            activeMeta = Array.from(set ?? []).find((m) => m.ws === ws) ?? null;
+            if (activeMeta) clientMeta = activeMeta;
+          }
+          if (!activeMeta) return;
+
           const now = Date.now();
-          if (now - clientMeta.lastSentAtMs < 500) {
+          if (now - activeMeta.lastSentAtMs < 350) {
             ws.send(JSON.stringify({ type: 'room:error', error: 'Please wait a moment before sending another message.' }));
             return;
           }
           const cleanText = String(msg.text ?? '').trim().slice(0, 1200);
           if (!cleanText) return;
-          clientMeta.lastSentAtMs = now;
+          activeMeta.lastSentAtMs = now;
 
           const chatMsg: RoomChatMessage = {
             id: String(msg.messageId ?? `rm_${crypto.randomUUID().slice(0, 12)}`)
               .replace(/[^a-zA-Z0-9_-]/g, '')
               .slice(0, 128),
-            roomId: clientMeta.roomId,
-            senderId: clientMeta.userId,
-            senderName: clientMeta.userName,
-            senderLevel: clientMeta.userLevel,
+            roomId: activeMeta.roomId,
+            senderId: activeMeta.userId,
+            senderName: activeMeta.userName,
+            senderLevel: activeMeta.userLevel,
             text: cleanText,
             isVoiceTranscript: Boolean(msg.isVoiceTranscript),
             createdAtIso: new Date().toISOString(),
           };
 
-          appendRoomMessage(clientMeta.roomId, chatMsg);
-          const members = rooms.get(clientMeta.roomId);
+          appendRoomMessage(activeMeta.roomId, chatMsg);
+          const members = rooms.get(activeMeta.roomId);
           const outgoing = JSON.stringify({ type: 'room:message', message: chatMsg });
           members?.forEach((m) => {
             if (m.ws.readyState === WebSocket.OPEN) {
@@ -359,7 +645,7 @@ async function startServer() {
     res.json({
       pricing: ledger.pricing,
       providers: getProviderAvailability(),
-      evcMerchantNumber: EVC_MERCHANT_NUMBER,
+      evcMaskedMerchantNumber: maskMerchantPhone(EVC_MERCHANT_NUMBER),
       caller: {
         authenticated: Boolean(caller.uid),
         isAdmin: caller.isAdmin,
@@ -373,6 +659,142 @@ async function startServer() {
     });
   });
 
+  app.post('/api/billing/evc-intent', async (req: Request, res: Response) => {
+    const caller = await resolveCallerContext(req);
+    if (!caller.uid) {
+      res.status(401).json({
+        error: 'Please sign in with your verified Google account to start secure EVC Plus checkout.',
+      });
+      return;
+    }
+
+    if (isRateLimitedEvc(caller.uid)) {
+      res.status(429).json({ error: 'Too many checkout attempts. Please wait a few minutes and try again.' });
+      return;
+    }
+
+    const { plan, senderPhone } = req.body ?? {};
+    if (plan !== 'monthly' && plan !== 'annual') {
+      res.status(400).json({ error: 'Select Monthly ($5.00) or Yearly ($50.00) plan.' });
+      return;
+    }
+
+    const normalizedSender = normalizeSomaliPhone(String(senderPhone || ''));
+    if (!normalizedSender) {
+      res.status(400).json({
+        error: 'Enter a valid Somali EVC Plus mobile number (for example 061xxxxxxx or 25261xxxxxxx).',
+      });
+      return;
+    }
+
+    const ledger = loadLedger();
+    const amountUsd = getPlanPrice(plan);
+    const intentId = `intent_${crypto.randomUUID().slice(0, 14)}`;
+    const expiresAtMs = Date.now() + 10 * 60 * 1000;
+    const maskedMerchantPhone = maskMerchantPhone(EVC_MERCHANT_NUMBER);
+
+    ledger.evcIntents[intentId] = {
+      intentId,
+      userId: caller.uid,
+      userEmail: caller.email,
+      plan,
+      amountUsd,
+      senderPhone: normalizedSender,
+      maskedMerchantPhone,
+      consumed: false,
+      expiresAtMs,
+      createdAtIso: new Date().toISOString(),
+    };
+
+    // Prune expired intents older than 1 hour
+    const now = Date.now();
+    for (const [key, item] of Object.entries(ledger.evcIntents)) {
+      if (now - item.expiresAtMs > 3600_000) {
+        delete ledger.evcIntents[key];
+      }
+    }
+    saveLedger(ledger);
+
+    const intentToken = signCheckoutIntent({
+      intentId,
+      userId: caller.uid,
+      plan,
+      amountUsd,
+      senderPhone: normalizedSender,
+      expiresAtMs,
+    });
+
+    res.json({
+      intentId,
+      intentToken,
+      plan,
+      amountUsd,
+      senderPhone: normalizedSender,
+      maskedMerchantPhone,
+      expiresAtMs,
+    });
+  });
+
+  app.post('/api/billing/evc-reveal', async (req: Request, res: Response) => {
+    const caller = await resolveCallerContext(req);
+    if (!caller.uid) {
+      res.status(401).json({ error: 'Verified account sign-in required to reveal checkout details.' });
+      return;
+    }
+
+    const { intentId, intentToken, acceptedSecurityCheck } = req.body ?? {};
+    if (
+      typeof intentId !== 'string' ||
+      typeof intentToken !== 'string' ||
+      acceptedSecurityCheck !== true
+    ) {
+      res.status(400).json({ error: 'Complete security confirmation before revealing payment destination.' });
+      return;
+    }
+
+    const ledger = loadLedger();
+    const intent = ledger.evcIntents[intentId];
+    if (!intent || intent.userId !== caller.uid) {
+      res.status(403).json({ error: 'Checkout session does not match your verified account.' });
+      return;
+    }
+    if (intent.consumed) {
+      res.status(409).json({ error: 'This checkout session has already been used. Start a new payment step.' });
+      return;
+    }
+    if (Date.now() > intent.expiresAtMs) {
+      res.status(410).json({ error: 'Checkout security session expired. Refresh and verify again.' });
+      return;
+    }
+
+    const expectedSig = signCheckoutIntent({
+      intentId: intent.intentId,
+      userId: intent.userId,
+      plan: intent.plan,
+      amountUsd: intent.amountUsd,
+      senderPhone: intent.senderPhone,
+      expiresAtMs: intent.expiresAtMs,
+    });
+    if (!safeTimingEqual(intentToken, expectedSig)) {
+      res.status(403).json({ error: 'Invalid checkout security signature.' });
+      return;
+    }
+
+    const nonce = crypto.randomBytes(12).toString('hex');
+    intent.nonce = nonce;
+    intent.revealedAtIso = new Date().toISOString();
+    saveLedger(ledger);
+
+    res.json({
+      intentId: intent.intentId,
+      merchantNumber: EVC_MERCHANT_NUMBER,
+      ussdCode: buildEvcUssdCode(EVC_MERCHANT_NUMBER, intent.amountUsd),
+      nonce,
+      amountUsd: intent.amountUsd,
+      expiresAtMs: intent.expiresAtMs,
+    });
+  });
+
   app.post('/api/billing/evc-submit', async (req: Request, res: Response) => {
     const caller = await resolveCallerContext(req);
     if (!caller.uid) {
@@ -382,35 +804,78 @@ async function startServer() {
       return;
     }
 
-    const { plan, senderPhone, transactionRef, userName } = req.body ?? {};
-    if (plan !== 'monthly' && plan !== 'annual') {
-      res.status(400).json({ error: 'Select Monthly ($5.00) or Yearly ($50.00) plan.' });
+    if (isRateLimitedEvc(caller.uid)) {
+      res.status(429).json({ error: 'Rate limit exceeded. Please wait before submitting another request.' });
       return;
     }
 
-    const cleanPhone = typeof senderPhone === 'string' ? senderPhone.replace(/[^0-9+]/g, '') : '';
-    if (cleanPhone.length < 7 || cleanPhone.length > 20) {
-      res.status(400).json({ error: 'Enter the valid EVC Plus phone number you sent the payment from.' });
+    const { intentId, intentToken, nonce, transactionRef, userName } = req.body ?? {};
+    if (
+      typeof intentId !== 'string' ||
+      typeof intentToken !== 'string' ||
+      typeof nonce !== 'string'
+    ) {
+      res.status(400).json({ error: 'Missing verified checkout session tokens. Complete all steps first.' });
       return;
     }
 
-    const cleanRef =
-      typeof transactionRef === 'string' && transactionRef.trim().length > 0
-        ? transactionRef.trim().slice(0, 80)
-        : `EVC-${Date.now().toString().slice(-6)}`;
+    const cleanRef = normalizeTransactionRef(String(transactionRef || ''));
+    if (!isValidTransactionRef(cleanRef)) {
+      res.status(400).json({
+        error: 'Enter the exact EVC Plus SMS confirmation code or transaction reference (minimum 4 letters/digits).',
+      });
+      return;
+    }
 
     const ledger = loadLedger();
+    const intent = ledger.evcIntents[intentId];
+    if (!intent || intent.userId !== caller.uid) {
+      res.status(403).json({ error: 'Verified checkout session not found for this account.' });
+      return;
+    }
+    if (intent.consumed) {
+      res.status(409).json({ error: 'This payment session was already submitted.' });
+      return;
+    }
+    if (Date.now() > intent.expiresAtMs) {
+      res.status(410).json({ error: 'Checkout session expired. Please restart the secure steps.' });
+      return;
+    }
+
+    const expectedSig = signCheckoutIntent({
+      intentId: intent.intentId,
+      userId: intent.userId,
+      plan: intent.plan,
+      amountUsd: intent.amountUsd,
+      senderPhone: intent.senderPhone,
+      expiresAtMs: intent.expiresAtMs,
+    });
+    if (!safeTimingEqual(intentToken, expectedSig) || !intent.nonce || !safeTimingEqual(nonce, intent.nonce)) {
+      res.status(403).json({ error: 'Security nonce mismatch. Reveal step must be completed before submission.' });
+      return;
+    }
+
+    const duplicateRef =
+      ledger.evcRequests.some((r) => normalizeTransactionRef(r.transactionRef) === cleanRef) ||
+      ledger.transactions.some((t) => normalizeTransactionRef(t.externalRef).includes(cleanRef));
+    if (duplicateRef) {
+      res.status(409).json({
+        error: 'This EVC transaction reference has already been submitted. Each receipt can only be claimed once.',
+      });
+      return;
+    }
+
+    intent.consumed = true;
     const nowIso = new Date().toISOString();
-    const amountUsd = getPlanPrice(plan);
 
     const requestRecord: EvcPaymentRequest = {
       id: `evc_req_${crypto.randomUUID().slice(0, 12)}`,
       userId: caller.uid,
       userEmail: caller.email,
       userName: String(userName || caller.email.split('@')[0] || 'Learner').trim().slice(0, 80),
-      plan,
-      amountUsd,
-      senderPhone: cleanPhone,
+      plan: intent.plan,
+      amountUsd: intent.amountUsd,
+      senderPhone: intent.senderPhone,
       transactionRef: cleanRef,
       merchantNumber: EVC_MERCHANT_NUMBER,
       status: 'pending',
@@ -427,7 +892,7 @@ async function startServer() {
     res.json({
       submitted: true,
       request: requestRecord,
-      message: `Submitted $${amountUsd.toFixed(2)} EVC Plus verification request to ${EVC_MERCHANT_NUMBER}. Owner review activates Pro once confirmed.`,
+      message: `Submitted $${intent.amountUsd.toFixed(2)} EVC Plus verification (Ref: ${cleanRef}). Owner verification activates Pro once confirmed.`,
     });
   });
 
@@ -1047,24 +1512,23 @@ async function startServer() {
     }
     const body = req.body ?? {};
     if (
-      !validateLanguage(body.language) ||
       !validateCefr(body.cefrLevel) ||
       typeof body.title !== 'string' ||
       body.title.trim().length < 2
     ) {
-      res.status(400).json({ error: 'Valid language, CEFR level, and lesson title are required.' });
+      res.status(400).json({ error: 'Valid CEFR level and lesson title are required.' });
       return;
     }
 
     const rawId =
       typeof body.lessonId === 'string' && body.lessonId.trim().length > 0
         ? body.lessonId
-        : `owner_${body.language}_${body.cefrLevel.toLowerCase()}_${crypto.randomUUID().slice(0, 6)}`;
+        : `owner_english_${body.cefrLevel.toLowerCase()}_${crypto.randomUUID().slice(0, 6)}`;
     const lessonId = rawId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
 
     const record: CatalogLessonRecord = {
       lessonId,
-      language: body.language,
+      language: 'english',
       cefrLevel: body.cefrLevel,
       stageOrder: Math.max(1, Math.min(200, Math.round(Number(body.stageOrder ?? 2)))),
       durationMinutes: Math.max(5, Math.min(90, Math.round(Number(body.durationMinutes ?? 15)))),
@@ -1073,7 +1537,6 @@ async function startServer() {
       subtitle: String(body.subtitle ?? '').trim().slice(0, 300),
       grammarTopic: String(body.grammarTopic ?? 'Core Grammar').trim().slice(0, 160),
       grammarSummary: String(body.grammarSummary ?? '').trim().slice(0, 1500),
-      somaliExplanation: String(body.somaliExplanation ?? '').trim().slice(0, 1500),
       exampleSentence: typeof body.exampleSentence === 'string' ? body.exampleSentence.trim().slice(0, 400) : '',
       somaliTranslation: typeof body.somaliTranslation === 'string' ? body.somaliTranslation.trim().slice(0, 400) : '',
       vocabularyItems: Array.isArray(body.vocabularyItems) ? body.vocabularyItems.slice(0, 20) : [],
@@ -1294,10 +1757,8 @@ async function startServer() {
 
     const caller = await resolveCallerContext(req);
     const {
-      language,
       scenario,
       cefrLevel,
-      explanationLanguage,
       studentName,
       history,
       userMessage,
@@ -1305,9 +1766,7 @@ async function startServer() {
     } = req.body ?? {};
 
     if (
-      !validateLanguage(language) ||
       !validateCefr(cefrLevel) ||
-      !validateExplanationLanguage(explanationLanguage) ||
       typeof userMessage !== 'string' ||
       userMessage.trim().length === 0 ||
       userMessage.length > 2000
@@ -1339,9 +1798,9 @@ async function startServer() {
       return;
     }
 
-    const safeScenario = typeof scenario === 'string' ? scenario.slice(0, 80) : 'university';
+    const safeScenario = typeof scenario === 'string' ? scenario.slice(0, 80) : 'everyday';
     const safeName =
-      typeof studentName === 'string' && studentName.trim() ? studentName.trim().slice(0, 80) : 'Student';
+      typeof studentName === 'string' && studentName.trim() ? studentName.trim().slice(0, 80) : 'Learner';
     const safeHistory = Array.isArray(history)
       ? history
           .slice(-10)
@@ -1349,39 +1808,28 @@ async function startServer() {
             (m): m is { role: string; content: string } =>
               typeof m === 'object' && m !== null && typeof m.role === 'string' && typeof m.content === 'string'
           )
-          .map((m) => `${m.role === 'user' ? 'Student' : 'Partner'}: ${m.content.slice(0, 500)}`)
+          .map((m) => `${m.role === 'user' ? 'Learner' : 'Partner'}: ${m.content.slice(0, 500)}`)
           .join('\n')
       : '';
 
-    const targetLangLabel =
-      language === 'arabic'
-        ? 'Modern Standard Arabic (الفصحى) with helpful vowel marks (tashkeel / الحركات) on key words'
-        : 'Natural Everyday & Professional American English';
-
-    const explanationRule =
-      explanationLanguage === 'somali'
-        ? 'Explain grammar or vocabulary nuances clearly in Somali inside "somaliExplanation".'
-        : 'Write a concise grammar/usage explanation in clear English inside "somaliExplanation".';
-
-    const systemInstruction = `You are LinguaMaster's friendly 1-to-1 AI Speaking & Conversation Partner talking with learner ${safeName}.
-Target Language: ${targetLangLabel}.
+    const systemInstruction = `You are LinguaMaster's friendly 1-to-1 English Speaking Partner talking with ${safeName}.
+Target Language: Natural Everyday and Professional American English.
 Learner CEFR Level: ${cefrLevel}. Adjust vocabulary and complexity strictly to ${cefrLevel}.
 Scenario: ${safeScenario}.
-${explanationRule}
-Return structured JSON evaluating the learner's message:
-- "reply": Natural conversational response + engaging follow-up question in ${language === 'arabic' ? 'Modern Standard Arabic' : 'English'}.
-- "grammarCorrection": Corrected learner sentence (or "No mistakes — well phrased!").
-- "somaliExplanation": Clear explanation (${explanationLanguage === 'somali' ? 'in Somali' : 'in English'}).
-- "naturalExpression": More natural everyday or professional alternative phrasing.
-- "vocabRecommendations": 2 to 3 useful target-language vocabulary words/collocations fitting this scenario.
-- "pronunciationFeedback": Actionable pronunciation, stress, or articulation tip tailored to Somali speakers learning ${language === 'arabic' ? 'Arabic' : 'American English'}.
+Never use em-dashes (—) or filler preambles. Be concise, natural, and direct.
+Return structured JSON:
+- "reply": Natural conversational reply + engaging follow-up question in English.
+- "grammarCorrection": Corrected learner sentence (or "No mistakes, well phrased!").
+- "naturalExpression": More natural everyday or professional English alternative phrasing.
+- "vocabRecommendations": 2 to 3 useful English vocabulary words or phrases fitting this scenario.
+- "pronunciationFeedback": Short pronunciation, word stress, or articulation tip in English.
 - "fluencyScore": Integer 0 to 100 evaluating flow and clarity.
-- "conversationScore": Integer 0 to 100 evaluating communicative relevance and grammar accuracy.`;
+- "conversationScore": Integer 0 to 100 evaluating relevance and accuracy.`;
 
     try {
       const prompt = safeHistory
-        ? `Previous dialogue:\n${safeHistory}\n\nStudent's new message: ${userMessage.trim()}`
-        : `Start or continue the ${safeScenario} conversation. Student said: ${userMessage.trim()}`;
+        ? `Previous dialogue:\n${safeHistory}\n\nLearner's new message: ${userMessage.trim()}`
+        : `Start or continue the ${safeScenario} conversation. Learner said: ${userMessage.trim()}`;
 
       const response = await withGeminiRetry(() =>
         ai.models.generateContent({
@@ -1395,7 +1843,6 @@ Return structured JSON evaluating the learner's message:
               properties: {
                 reply: { type: Type.STRING },
                 grammarCorrection: { type: Type.STRING },
-                somaliExplanation: { type: Type.STRING },
                 naturalExpression: { type: Type.STRING },
                 vocabRecommendations: { type: Type.ARRAY, items: { type: Type.STRING } },
                 pronunciationFeedback: { type: Type.STRING },
@@ -1405,7 +1852,6 @@ Return structured JSON evaluating the learner's message:
               required: [
                 'reply',
                 'grammarCorrection',
-                'somaliExplanation',
                 'naturalExpression',
                 'vocabRecommendations',
                 'pronunciationFeedback',
@@ -1419,14 +1865,13 @@ Return structured JSON evaluating the learner's message:
 
       const parsed = JSON.parse((response.text ?? '{}').trim());
       res.json({
-        reply: String(parsed.reply ?? ''),
-        grammarCorrection: String(parsed.grammarCorrection ?? ''),
-        somaliExplanation: String(parsed.somaliExplanation ?? ''),
-        naturalExpression: String(parsed.naturalExpression ?? ''),
+        reply: String(parsed.reply ?? '').replace(/—/g, ', '),
+        grammarCorrection: String(parsed.grammarCorrection ?? '').replace(/—/g, ', '),
+        naturalExpression: String(parsed.naturalExpression ?? '').replace(/—/g, ', '),
         vocabRecommendations: Array.isArray(parsed.vocabRecommendations)
-          ? parsed.vocabRecommendations.slice(0, 4).map(String)
+          ? parsed.vocabRecommendations.slice(0, 4).map((w: unknown) => String(w).replace(/—/g, '-'))
           : [],
-        pronunciationFeedback: String(parsed.pronunciationFeedback ?? ''),
+        pronunciationFeedback: String(parsed.pronunciationFeedback ?? '').replace(/—/g, ', '),
         fluencyScore: Math.max(0, Math.min(100, Math.round(Number(parsed.fluencyScore ?? 78)))),
         conversationScore: Math.max(0, Math.min(100, Math.round(Number(parsed.conversationScore ?? 80)))),
         quota: { usedToday: quotaCheck.usedToday, limit: quotaCheck.limit },
@@ -1448,9 +1893,7 @@ Return structured JSON evaluating the learner's message:
 
     const caller = await resolveCallerContext(req);
     const {
-      language,
       cefrLevel,
-      explanationLanguage,
       lessonTitle,
       promptText,
       submission,
@@ -1458,9 +1901,7 @@ Return structured JSON evaluating the learner's message:
     } = req.body ?? {};
 
     if (
-      !validateLanguage(language) ||
       !validateCefr(cefrLevel) ||
-      !validateExplanationLanguage(explanationLanguage) ||
       typeof submission !== 'string' ||
       submission.trim().length < 3 ||
       submission.length > 3000
@@ -1488,19 +1929,17 @@ Return structured JSON evaluating the learner's message:
       ? taughtWords.slice(0, 12).map((w) => String(w)).join(', ')
       : '';
 
-    const systemInstruction = `You are LinguaMaster's AI Language Teacher for learners of all backgrounds.
-Grade a ${cefrLevel} ${language === 'arabic' ? 'Modern Standard Arabic' : 'English'} learner submission.
+    const systemInstruction = `You are LinguaMaster's AI English Writing Coach.
+Grade a ${cefrLevel} English learner submission.
 Lesson: ${String(lessonTitle ?? '').slice(0, 120)}
 Target vocabulary: ${wordsHint}
-Provide numeric scoring (0-100), specific corrections, a model version, and clear feedback in ${
-      explanationLanguage === 'somali' ? 'Somali + concise English/Arabic examples' : 'English'
-    }.`;
+Never use em-dashes (—). Keep feedback direct and actionable in English.`;
 
     try {
       const response = await withGeminiRetry(() =>
         ai.models.generateContent({
           model: 'gemini-4-hydrogen',
-          contents: `Assignment Prompt: ${String(promptText ?? '').slice(0, 500)}\n\nStudent Submission:\n${submission.trim()}`,
+          contents: `Assignment Prompt: ${String(promptText ?? '').slice(0, 500)}\n\nSubmission:\n${submission.trim()}`,
           config: {
             systemInstruction,
             responseMimeType: 'application/json',
@@ -1510,10 +1949,9 @@ Provide numeric scoring (0-100), specific corrections, a model version, and clea
                 score: { type: Type.INTEGER },
                 feedback: { type: Type.STRING },
                 correctedVersion: { type: Type.STRING },
-                somaliNotes: { type: Type.STRING },
                 nextFocus: { type: Type.STRING },
               },
-              required: ['score', 'feedback', 'correctedVersion', 'somaliNotes', 'nextFocus'],
+              required: ['score', 'feedback', 'correctedVersion', 'nextFocus'],
             },
           },
         })
@@ -1522,10 +1960,9 @@ Provide numeric scoring (0-100), specific corrections, a model version, and clea
       const parsed = JSON.parse((response.text ?? '{}').trim());
       res.json({
         score: Math.max(0, Math.min(100, Number(parsed.score ?? 75))),
-        feedback: String(parsed.feedback ?? ''),
-        correctedVersion: String(parsed.correctedVersion ?? ''),
-        somaliNotes: String(parsed.somaliNotes ?? ''),
-        nextFocus: String(parsed.nextFocus ?? ''),
+        feedback: String(parsed.feedback ?? '').replace(/—/g, ', '),
+        correctedVersion: String(parsed.correctedVersion ?? '').replace(/—/g, ', '),
+        nextFocus: String(parsed.nextFocus ?? '').replace(/—/g, ', '),
       });
     } catch (err) {
       const formatted = formatGeminiError(err);
@@ -1543,8 +1980,8 @@ Provide numeric scoring (0-100), specific corrections, a model version, and clea
     }
 
     const caller = await resolveCallerContext(req);
-    const { language, cefrLevel, explanationLanguage, weakArea, masteredWords, goal } = req.body ?? {};
-    if (!validateLanguage(language) || !validateCefr(cefrLevel) || !validateExplanationLanguage(explanationLanguage)) {
+    const { cefrLevel, weakArea, masteredWords, goal } = req.body ?? {};
+    if (!validateCefr(cefrLevel)) {
       res.status(400).json({ error: 'Invalid tutor exercise request.' });
       return;
     }
@@ -1572,32 +2009,31 @@ Provide numeric scoring (0-100), specific corrections, a model version, and clea
       const response = await withGeminiRetry(() =>
         ai.models.generateContent({
           model: 'gemini-4-hydrogen',
-          contents: `Create 1 personalized mini-lesson & challenge for a ${cefrLevel} ${language} learner.
+          contents: `Create 1 concise personalized English drill for a ${cefrLevel} learner. Never use em-dashes (—).
 Learner goal: ${String(goal ?? 'Everyday & career fluency').slice(0, 100)}
 Identified weak area: ${String(weakArea ?? 'Sentence structure').slice(0, 100)}
-Avoid repeating already mastered words: ${avoidList}
-Explanation language: ${explanationLanguage}.`,
+Avoid repeating already mastered words: ${avoidList}`,
           config: {
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,
               properties: {
                 title: { type: Type.STRING },
-                conceptExplanation: { type: Type.STRING },
-                somaliTip: { type: Type.STRING },
+                keyPattern: { type: Type.STRING },
+                practiceTip: { type: Type.STRING },
                 question: { type: Type.STRING },
                 options: { type: Type.ARRAY, items: { type: Type.STRING } },
                 correctIndex: { type: Type.INTEGER },
-                answerExplanation: { type: Type.STRING },
+                answerNote: { type: Type.STRING },
               },
               required: [
                 'title',
-                'conceptExplanation',
-                'somaliTip',
+                'keyPattern',
+                'practiceTip',
                 'question',
                 'options',
                 'correctIndex',
-                'answerExplanation',
+                'answerNote',
               ],
             },
           },
@@ -1619,10 +2055,8 @@ Explanation language: ${explanationLanguage}.`,
       return;
     }
     const caller = await resolveCallerContext(req);
-    const { language, topic, argument, explanationLanguage, cefrLevel } = req.body ?? {};
+    const { topic, argument, cefrLevel } = req.body ?? {};
     if (
-      !validateLanguage(language) ||
-      !validateExplanationLanguage(explanationLanguage) ||
       !validateCefr(cefrLevel) ||
       typeof argument !== 'string' ||
       argument.trim().length < 8 ||
@@ -1651,13 +2085,10 @@ Explanation language: ${explanationLanguage}.`,
       const response = await withGeminiRetry(() =>
         ai.models.generateContent({
           model: 'gemini-4-hydrogen',
-          contents: `Debate Topic: ${String(topic ?? '').slice(0, 200)}\nStudent CEFR: ${cefrLevel}\nStudent Argument:\n${argument.trim()}`,
+          contents: `Debate Topic: ${String(topic ?? '').slice(0, 200)}\nLearner CEFR: ${cefrLevel}\nLearner Argument:\n${argument.trim()}`,
           config: {
-            systemInstruction: `You are LinguaMaster's Academic Debate Judge & Opponent in ${
-              language === 'arabic' ? 'Modern Standard Arabic' : 'Academic English'
-            }. Provide a respectful scholarly counter-argument, evaluate logic and persuasion (0-100), and explain rhetorical improvements in ${
-              explanationLanguage === 'somali' ? 'Somali' : 'English'
-            }.`,
+            systemInstruction:
+              'You are LinguaMaster English Discussion Coach. Never use em-dashes (—). Provide a respectful counter-argument, score 0-100, strongest point, and one short rhetorical improvement tip in English.',
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,
@@ -1665,19 +2096,19 @@ Explanation language: ${explanationLanguage}.`,
                 counterArgument: { type: Type.STRING },
                 persuasionScore: { type: Type.INTEGER },
                 strongestPoint: { type: Type.STRING },
-                somaliRhetoricTip: { type: Type.STRING },
+                rhetoricTip: { type: Type.STRING },
               },
-              required: ['counterArgument', 'persuasionScore', 'strongestPoint', 'somaliRhetoricTip'],
+              required: ['counterArgument', 'persuasionScore', 'strongestPoint', 'rhetoricTip'],
             },
           },
         })
       );
       const parsed = JSON.parse((response.text ?? '{}').trim());
       res.json({
-        counterArgument: String(parsed.counterArgument ?? ''),
+        counterArgument: String(parsed.counterArgument ?? '').replace(/—/g, ', '),
         persuasionScore: Math.max(0, Math.min(100, Number(parsed.persuasionScore ?? 78))),
-        strongestPoint: String(parsed.strongestPoint ?? ''),
-        somaliRhetoricTip: String(parsed.somaliRhetoricTip ?? ''),
+        strongestPoint: String(parsed.strongestPoint ?? '').replace(/—/g, ', '),
+        rhetoricTip: String(parsed.rhetoricTip ?? '').replace(/—/g, ', '),
       });
     } catch (err) {
       const formatted = formatGeminiError(err);
@@ -1692,10 +2123,8 @@ Explanation language: ${explanationLanguage}.`,
       return;
     }
     const caller = await resolveCallerContext(req);
-    const { language, passage, summaryAttempt, explanationLanguage } = req.body ?? {};
+    const { passage, summaryAttempt } = req.body ?? {};
     if (
-      !validateLanguage(language) ||
-      !validateExplanationLanguage(explanationLanguage) ||
       typeof passage !== 'string' ||
       typeof summaryAttempt !== 'string' ||
       summaryAttempt.trim().length < 5
@@ -1720,21 +2149,19 @@ Explanation language: ${explanationLanguage}.`,
       const response = await withGeminiRetry(() =>
         ai.models.generateContent({
           model: 'gemini-4-hydrogen',
-          contents: `Passage:\n${passage.slice(0, 2000)}\n\nStudent Summary:\n${summaryAttempt.slice(0, 1200)}`,
+          contents: `Passage:\n${passage.slice(0, 2000)}\n\nLearner Summary:\n${summaryAttempt.slice(0, 1200)}`,
           config: {
-            systemInstruction: `Evaluate the learner's reading comprehension summary in ${language}. Score 0-100, extract 3 key terms from the passage, and explain missed nuances in ${
-              explanationLanguage === 'somali' ? 'Somali' : 'English'
-            }.`,
+            systemInstruction:
+              'Evaluate the English reading summary. Never use em-dashes (—). Score 0-100, give concise feedback in English, and extract 3 key terms.',
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,
               properties: {
                 comprehensionScore: { type: Type.INTEGER },
                 coachFeedback: { type: Type.STRING },
-                somaliExplanation: { type: Type.STRING },
                 keyTerms: { type: Type.ARRAY, items: { type: Type.STRING } },
               },
-              required: ['comprehensionScore', 'coachFeedback', 'somaliExplanation', 'keyTerms'],
+              required: ['comprehensionScore', 'coachFeedback', 'keyTerms'],
             },
           },
         })
@@ -1742,8 +2169,7 @@ Explanation language: ${explanationLanguage}.`,
       const parsed = JSON.parse((response.text ?? '{}').trim());
       res.json({
         comprehensionScore: Math.max(0, Math.min(100, Number(parsed.comprehensionScore ?? 80))),
-        coachFeedback: String(parsed.coachFeedback ?? ''),
-        somaliExplanation: String(parsed.somaliExplanation ?? ''),
+        coachFeedback: String(parsed.coachFeedback ?? '').replace(/—/g, ', '),
         keyTerms: Array.isArray(parsed.keyTerms) ? parsed.keyTerms.slice(0, 4).map(String) : [],
       });
     } catch (err) {
@@ -1759,17 +2185,11 @@ Explanation language: ${explanationLanguage}.`,
       return;
     }
 
-    const { text, language } = req.body ?? {};
-    if (!validateLanguage(language) || typeof text !== 'string' || text.trim().length === 0 || text.length > 1000) {
+    const { text } = req.body ?? {};
+    if (typeof text !== 'string' || text.trim().length === 0 || text.length > 1000) {
       res.status(400).json({ error: 'Invalid TTS input.' });
       return;
     }
-
-    const voiceName = language === 'arabic' ? 'Charon' : 'Kore';
-    const style =
-      language === 'arabic'
-        ? 'Clear, articulate Modern Standard Arabic language coach'
-        : 'Clear, natural American English language coach';
 
     try {
       const response = await withGeminiRetry(() =>
@@ -1782,7 +2202,7 @@ Explanation language: ${explanationLanguage}.`,
                 {
                   text: text.trim(),
                   speechMetadata: {
-                    style,
+                    style: 'Clear, natural American English language coach',
                   },
                 },
               ],
@@ -1792,7 +2212,7 @@ Explanation language: ${explanationLanguage}.`,
             responseModalities: ['AUDIO'],
             speechConfig: {
               voiceConfig: {
-                prebuiltVoiceConfig: { voiceName },
+                prebuiltVoiceConfig: { voiceName: 'Kore' },
               },
             },
           },
@@ -1819,9 +2239,8 @@ Explanation language: ${explanationLanguage}.`,
       return;
     }
 
-    const { audioBase64, mimeType, language } = req.body ?? {};
+    const { audioBase64, mimeType } = req.body ?? {};
     if (
-      !validateLanguage(language) ||
       typeof audioBase64 !== 'string' ||
       audioBase64.length === 0 ||
       typeof mimeType !== 'string'
@@ -1842,10 +2261,7 @@ Explanation language: ${explanationLanguage}.`,
               },
             },
             {
-              text:
-                language === 'arabic'
-                  ? 'Transcribe this spoken Arabic accurately. Return only the transcribed text.'
-                  : 'Transcribe this spoken English accurately. Return only the transcribed text.',
+              text: 'Transcribe this spoken English accurately. Return only the transcribed text.',
             },
           ],
         },
@@ -1868,11 +2284,20 @@ Explanation language: ${explanationLanguage}.`,
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req: Request, res: Response) => {
+    app.use(express.static(distDir, { index: false }));
+    app.get('*', (req: Request, res: Response) => {
       const indexHtml = path.join(distDir, 'index.html');
       if (fs.existsSync(indexHtml)) {
-        res.sendFile(indexHtml);
+        const defaultOrigin = 'https://ais-pre-2mxymef7cudhhn7nwmobmd-93098090196.europe-west2.run.app';
+        const configuredOrigin = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
+        const reqHost = req.get('host');
+        const reqOrigin = reqHost ? `${req.protocol}://${reqHost}` : '';
+        const targetOrigin =
+          configuredOrigin && configuredOrigin !== 'MY_APP_URL'
+            ? configuredOrigin
+            : reqOrigin || defaultOrigin;
+        const html = fs.readFileSync(indexHtml, 'utf8').replaceAll(defaultOrigin, targetOrigin);
+        res.type('html').send(html);
       } else {
         res.status(404).send('Build output not found. Run npm run build first.');
       }

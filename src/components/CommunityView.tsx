@@ -13,7 +13,6 @@ import type {
   CommunityPost,
   CommunityReply,
   StudentProfile,
-  TargetLanguage,
 } from '../types/lingua';
 
 interface CommunityViewProps {
@@ -35,7 +34,6 @@ interface CommunityViewProps {
 const CATEGORIES: { id: 'all' | CommunityCategory; label: string }[] = [
   { id: 'all', label: 'All Topics' },
   { id: 'english', label: 'English Discussions' },
-  { id: 'arabic', label: 'Arabic Discussions' },
   { id: 'writing_challenge', label: 'Writing Challenges' },
   { id: 'vocab_competition', label: 'Vocab Challenges' },
   { id: 'qa', label: 'Learner Q&A' },
@@ -55,7 +53,6 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [category, setCategory] = useState<CommunityCategory>('english');
-  const [language, setLanguage] = useState<TargetLanguage>(profile.targetLanguage);
   const [expandedPostId, setExpandedPostId] = useState<string | null>(null);
   const [repliesMap, setRepliesMap] = useState<Record<string, CommunityReply[]>>({});
   const [replyDraft, setReplyDraft] = useState('');
@@ -75,9 +72,9 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       postId: `post_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       authorId: profile.uid,
       authorName: profile.fullName,
-      authorLevel: language === 'arabic' ? profile.arabicLevel : profile.englishLevel,
+      authorLevel: profile.englishLevel,
       category: category === 'announcement' ? 'qa' : category,
-      language,
+      language: 'english',
       title: title.trim().slice(0, 160),
       body: body.trim().slice(0, 3000),
       likesCount: 0,
@@ -126,11 +123,11 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-extrabold text-slate-900 dark:text-white">
+        <h2 className="font-display text-2xl font-extrabold text-slate-900 dark:text-white">
           Learner Community &amp; Practice Forums
         </h2>
-        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          Discuss English &amp; Arabic grammar, join weekly writing challenges, and share study tips for everyday life, work, and travel.
+        <p className="mt-1 text-sm font-semibold text-slate-500 dark:text-slate-400">
+          Discuss English grammar, join weekly writing challenges, and share study tips for everyday life, work, and travel.
         </p>
       </div>
 
@@ -141,9 +138,9 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             key={c.id}
             type="button"
             onClick={() => setFilter(c.id)}
-            className={`min-h-[40px] px-4 rounded-xl text-xs font-extrabold border transition-all whitespace-nowrap shrink-0 ${
+            className={`min-h-[40px] px-4 rounded-xl text-xs font-extrabold border-2 transition-all whitespace-nowrap shrink-0 ${
               filter === c.id
-                ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white border-blue-500 shadow-sm'
+                ? 'bg-gradient-to-r from-blue-600 to-sky-500 text-white border-blue-500 shadow-sm'
                 : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
             }`}
           >
@@ -155,37 +152,28 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       {/* New Post Composer */}
       <form
         onSubmit={handlePostSubmit}
-        className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4"
+        className="rounded-3xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 p-6 space-y-4 shadow-sm"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+          <h3 className="font-display text-sm font-extrabold text-slate-900 dark:text-white">
             Start a Discussion or Submit a Challenge Entry
           </h3>
           {!isAuthenticated && (
-            <span className="text-[11px] text-amber-600 dark:text-amber-400 font-semibold">
-              Saved locally until signed in with Google
+            <span className="text-[11px] text-amber-600 dark:text-amber-400 font-bold">
+              Saved locally until signed in
             </span>
           )}
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
           <select
             value={category}
             onChange={(e) => setCategory(e.target.value as CommunityCategory)}
-            className="min-h-[44px] rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 px-3 text-xs font-semibold"
+            className="w-full sm:w-auto min-h-[44px] rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 px-3 text-xs font-extrabold"
           >
             <option value="english">English Discussion</option>
-            <option value="arabic">Arabic Discussion</option>
             <option value="writing_challenge">Daily Writing Challenge</option>
             <option value="vocab_competition">Vocabulary Challenge</option>
             <option value="qa">Learner Q&amp;A</option>
-          </select>
-          <select
-            value={language}
-            onChange={(e) => setLanguage(e.target.value as TargetLanguage)}
-            className="min-h-[44px] rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 px-3 text-xs font-semibold"
-          >
-            <option value="english">English Post</option>
-            <option value="arabic">Arabic Post</option>
           </select>
         </div>
         <input
@@ -193,27 +181,21 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           required
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          dir={language === 'arabic' ? 'rtl' : 'ltr'}
-          placeholder={language === 'arabic' ? 'عنوان المشاركة...' : 'Post headline or question...'}
-          className="w-full min-h-[44px] rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 px-3.5 text-sm"
+          placeholder="Post headline or question..."
+          className="w-full min-h-[44px] rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 px-3.5 text-sm font-medium"
         />
         <textarea
           rows={3}
           required
           value={body}
           onChange={(e) => setBody(e.target.value)}
-          dir={language === 'arabic' ? 'rtl' : 'ltr'}
-          placeholder={
-            language === 'arabic'
-              ? 'اكتب مشاركتك أو جملتك للتدريب...'
-              : 'Write your paragraph, question, or vocabulary example...'
-          }
-          className="w-full rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 p-3.5 text-sm"
+          placeholder="Write your paragraph, question, or vocabulary example..."
+          className="w-full rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 p-3.5 text-sm font-medium"
         />
         <div className="flex justify-end">
           <button
             type="submit"
-            className="min-h-[44px] px-5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center gap-2"
+            className="min-h-[44px] px-5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold flex items-center gap-2 whitespace-nowrap shrink-0"
           >
             <Send className="w-4 h-4" />
             <span>Publish Post</span>
@@ -231,20 +213,17 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
           return (
             <article
               key={post.postId}
-              className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-3"
+              className="rounded-3xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 p-6 space-y-3"
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <div className="text-xs font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider">
-                    {post.category.replace('_', ' ')} · {post.language}
+                  <div className="text-xs font-extrabold text-blue-600 dark:text-blue-400 uppercase tracking-wider">
+                    {post.category.replace('_', ' ')} · English
                   </div>
-                  <h3
-                    dir={post.language === 'arabic' ? 'rtl' : 'ltr'}
-                    className="mt-1 text-base font-extrabold text-slate-900 dark:text-white"
-                  >
+                  <h3 className="mt-1 font-display text-base font-extrabold text-slate-900 dark:text-white">
                     {post.title}
                   </h3>
-                  <div className="text-xs text-slate-500 dark:text-slate-400">
+                  <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
                     {post.authorName} · CEFR {post.authorLevel} ·{' '}
                     {new Date(post.createdAtIso).toLocaleDateString()}
                   </div>
@@ -278,18 +257,15 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                 )}
               </div>
 
-              <p
-                dir={post.language === 'arabic' ? 'rtl' : 'ltr'}
-                className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-wrap"
-              >
+              <p className="text-sm font-medium text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-wrap">
                 {post.body}
               </p>
 
-              <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center gap-4 text-xs font-bold">
+              <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center gap-4 text-xs font-extrabold">
                 <button
                   type="button"
                   onClick={() => onLikePost(post.postId)}
-                  className="min-h-[38px] px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-rose-500/10 text-slate-700 dark:text-slate-200 hover:text-rose-500 flex items-center gap-1.5"
+                  className="min-h-[38px] px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-red-500/10 text-slate-700 dark:text-slate-200 hover:text-red-500 flex items-center gap-1.5 whitespace-nowrap shrink-0"
                 >
                   <Heart className="w-3.5 h-3.5" />
                   <span className="font-mono-nums">{post.likesCount}</span>
@@ -297,7 +273,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                 <button
                   type="button"
                   onClick={() => handleToggleReplies(post.postId)}
-                  className="min-h-[38px] px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center gap-1.5"
+                  className="min-h-[38px] px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center gap-1.5 whitespace-nowrap shrink-0"
                 >
                   <MessageCircle className="w-3.5 h-3.5" />
                   <span>
@@ -314,7 +290,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                       className="rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-3.5 text-xs space-y-1"
                     >
                       <div className="flex items-center justify-between">
-                        <span className="font-bold text-slate-900 dark:text-white">{r.authorName}</span>
+                        <span className="font-extrabold text-slate-900 dark:text-white">{r.authorName}</span>
                         {r.authorId !== profile.uid && (
                           <button
                             type="button"
@@ -326,7 +302,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                                 reason: 'Reply flagged by student.',
                               })
                             }
-                            className="text-slate-400 hover:text-amber-500"
+                            className="text-slate-400 hover:text-amber-500 font-bold"
                           >
                             Report
                           </button>
@@ -345,7 +321,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                     />
                     <button
                       type="submit"
-                      className="min-h-[42px] px-4 rounded-xl bg-blue-600 text-white text-xs font-bold"
+                      className="min-h-[42px] px-4 rounded-xl bg-blue-600 text-white text-xs font-extrabold whitespace-nowrap shrink-0"
                     >
                       Reply
                     </button>

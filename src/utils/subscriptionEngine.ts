@@ -26,15 +26,13 @@ export const BADGE_CATALOG: BadgeDefinition[] = [
   {
     id: 'first_lesson',
     title: 'First Milestone',
-    somaliTitle: 'Casharkii Ugu Horreeyay',
-    description: 'Complete your first structured Academy lesson with 70%+.',
+    description: 'Complete your first structured English lesson with 70%+.',
     xpReward: 50,
     iconName: 'book',
   },
   {
     id: 'streak_7',
     title: '7-Day Learner',
-    somaliTitle: '7 Maalmood oo Joogto ah',
     description: 'Maintain an active study streak for 7 consecutive days.',
     xpReward: 100,
     iconName: 'flame',
@@ -42,23 +40,20 @@ export const BADGE_CATALOG: BadgeDefinition[] = [
   {
     id: 'vocab_50',
     title: 'Lexicon Builder',
-    somaliTitle: 'Dhisaha Erayada',
-    description: 'Master at least 50 practical English or Arabic vocabulary words.',
+    description: 'Master at least 50 practical English vocabulary words.',
     xpReward: 120,
     iconName: 'sparkles',
   },
   {
     id: 'speaker_pro',
     title: 'Confident Speaker',
-    somaliTitle: 'Ku Hadal Kalsooni leh',
-    description: 'Complete 5 live AI speaking or Language Room turns.',
+    description: 'Complete 5 live speaking turns with AI or a real partner.',
     xpReward: 80,
     iconName: 'mic',
   },
   {
     id: 'certified_graduate',
     title: 'CEFR Certified',
-    somaliTitle: 'Shahaadada CEFR',
     description: 'Pass a CEFR level mastery examination and earn a QR certificate.',
     xpReward: 200,
     iconName: 'award',
@@ -66,7 +61,6 @@ export const BADGE_CATALOG: BadgeDefinition[] = [
   {
     id: 'community_helper',
     title: 'Community Mentor',
-    somaliTitle: 'Caawiyaha Bulshada',
     description: 'Contribute positively in the Learning Community forum.',
     xpReward: 60,
     iconName: 'globe',
@@ -143,10 +137,6 @@ export interface RevenueAnalyticsSummary {
   churnRatePct: number;
 }
 
-/**
- * Computes commercial SaaS & financial metrics from verified ledger transactions.
- * CRITICAL: Failed and refunded transactions MUST NEVER count toward gross/net revenue.
- */
 export function computeRevenueAnalytics(params: {
   transactions: TransactionRecord[];
   aiLogs: AiUsageLogEntry[];
@@ -171,7 +161,6 @@ export function computeRevenueAnalytics(params: {
     failed.reduce((sum, t) => sum + Math.max(0, t.amountUsd), 0).toFixed(2)
   );
 
-  // Calculate active MRR contribution only from succeeded non-refunded transactions
   const mrrTotal = succeeded.reduce((sum, t) => {
     if (t.plan === 'monthly') return sum + t.amountUsd;
     if (t.plan === 'annual') return sum + t.amountUsd / 12;
