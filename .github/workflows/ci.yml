@@ -1,4 +1,4 @@
-name: LinguaMaster CI
+name: LinguaMaster CI & Pages
 
 on:
   push:
@@ -9,10 +9,20 @@ on:
     branches:
       - main
       - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
 
 jobs:
   verify-and-build:
-    name: Typecheck, Unit Tests & Production Build
+    name: Typecheck, Unit Tests & GitHub Pages Build
     runs-on: ubuntu-latest
 
     steps:
@@ -33,5 +43,58 @@ jobs:
       - name: Run unit tests
         run: npx tsx --test src/utils/*.test.ts
 
-      - name: Build production bundle
+      - name: Compute GitHub Pages base path and URL
+        id: pages_env
+        env:
+          GH_OWNER: ${{ github.repository_owner }}
+          GH_REPO: ${{ github.event.repository.name }}
+        run: |
+          if [ "$GH_REPO" = "${GH_OWNER}.github.io" ]; then
+            echo "base_path=/" >> "$GITHUB_OUTPUT"
+            echo "site_url=https://${GH_OWNER}.github.io" >> "$GITHUB_OUTPUT"
+          else
+            echo "base_path=/${GH_REPO}/" >> "$GITHUB_OUTPUT"
+            echo "site_url=https://${GH_OWNER}.github.io/${GH_REPO}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build production bundle for GitHub Pages
+        env:
+          VITE_BASE_PATH: ${{ steps.pages_env.outputs.base_path }}
         run: npm run build
+
+      - name: Rewrite WhatsApp preview metadata for GitHub Pages URL
+        env:
+          SITE_URL: ${{ steps.pages_env.outputs.site_url }}
+        run: |
+          node -e "
+            const fs = require('fs');
+            const target = process.env.SITE_URL;
+            const htmlPath = 'dist/index.html';
+            const html = fs.readFileSync(htmlPath, 'utf8')
+              .replaceAll('https://ais-pre-2mxymef7cudhhn7nwmobmd-93098090196.europe-west2.run.app', target);
+            fs.writeFileSync(htmlPath, html);
+            fs.copyFileSync(htmlPath, 'dist/404.html');
+          "
+
+      - name: Configure GitHub Pages
+        if: github.event_name != 'pull_request'
+        uses: actions/configure-pages@v5
+
+      - name: Upload GitHub Pages artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy-pages:
+    name: Deploy to GitHub Pages
+    if: github.event_name != 'pull_request'
+    needs: verify-and-build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
