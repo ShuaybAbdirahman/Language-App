@@ -23,13 +23,17 @@ export interface EvcCheckoutIntent {
   intentId: string;
   userId: string;
   userEmail: string;
+  ipHash?: string;
   plan: 'monthly' | 'annual';
   amountUsd: number;
   senderPhone: string;
   maskedMerchantPhone: string;
   revealedAtIso?: string;
+  revealCount?: number;
   nonce?: string;
+  revealSignature?: string;
   consumed: boolean;
+  consumedAtIso?: string;
   expiresAtMs: number;
   createdAtIso: string;
 }

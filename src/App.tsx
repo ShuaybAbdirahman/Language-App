@@ -122,6 +122,11 @@ export default function App() {
     saveLocalWorkspaceState(workspace);
   }, [workspace]);
 
+  // Ensure switching main sections or opening a lesson starts cleanly at the top
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [activeTab, selectedLessonId]);
+
   const refreshCatalogLessons = async () => {
     try {
       const list = await fetchPublicCatalogLessons();
@@ -357,9 +362,9 @@ export default function App() {
   ];
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-[#0B1120] text-slate-900 dark:text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-[#F7F9FC] dark:bg-[#080D1A] text-slate-900 dark:text-slate-100 flex flex-col">
       {/* Clean 3-Zone Top Bar */}
-      <header className="sticky top-0 z-30 h-16 bg-white/95 dark:bg-[#0F172A]/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
+      <header className="sticky top-0 z-30 h-16 bg-white/90 dark:bg-[#0B1222]/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800/80">
         <div className="max-w-6xl mx-auto h-full px-4 sm:px-8 flex items-center justify-between gap-6">
           {/* Zone 1: Logo */}
           <button
@@ -370,7 +375,7 @@ export default function App() {
             }}
             className="flex items-center gap-2.5 whitespace-nowrap shrink-0 text-left"
           >
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 via-amber-400 to-red-500 text-white flex items-center justify-center shadow-sm shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#1D4ED8] via-[#0284C7] to-[#0D9488] text-white flex items-center justify-center shadow-sm ring-1 ring-white/15 shrink-0">
               <GraduationCap className="w-5 h-5" />
             </div>
             <span className="font-display text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
@@ -379,7 +384,7 @@ export default function App() {
           </button>
 
           {/* Zone 2: Exactly 3 Main Sections */}
-          <nav aria-label="Main navigation" className="hidden md:flex items-center gap-2">
+          <nav aria-label="Main navigation" className="hidden md:flex items-center gap-1.5">
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
@@ -391,12 +396,12 @@ export default function App() {
                     setActiveTab(item.id);
                     if (item.id !== 'learn') setSelectedLessonId(null);
                   }}
-                  className={`min-h-[40px] px-4 rounded-xl text-xs font-extrabold inline-flex items-center gap-2 whitespace-nowrap shrink-0 transition ${
+                  className={`min-h-[40px] px-4 rounded-xl text-xs font-bold inline-flex items-center gap-2 whitespace-nowrap shrink-0 ${
                     active
                       ? item.id === 'pro'
-                        ? 'bg-amber-400 text-slate-950 shadow-sm'
-                        : 'bg-blue-600 text-white shadow-sm'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        ? 'bg-amber-400 text-slate-950 shadow-sm font-extrabold'
+                        : 'bg-[#1D4ED8] text-white shadow-sm font-extrabold'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/90 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
                   <Icon className="w-4 h-4" />
@@ -408,10 +413,10 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setActiveTab('admin')}
-                className={`min-h-[40px] px-4 rounded-xl text-xs font-extrabold inline-flex items-center gap-2 whitespace-nowrap shrink-0 transition ${
+                className={`min-h-[40px] px-4 rounded-xl text-xs font-bold inline-flex items-center gap-2 whitespace-nowrap shrink-0 ${
                   activeTab === 'admin'
-                    ? 'bg-red-600 text-white shadow-sm'
-                    : 'text-red-600 dark:text-red-400 hover:bg-red-500/10'
+                    ? 'bg-rose-600 text-white shadow-sm font-extrabold'
+                    : 'text-rose-600 dark:text-rose-400 hover:bg-rose-500/10'
                 }`}
               >
                 <ShieldCheck className="w-4 h-4" />
@@ -425,10 +430,10 @@ export default function App() {
             <button
               type="button"
               onClick={() => setAuthModalOpen(true)}
-              className={`min-h-[38px] px-3.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              className={`min-h-[38px] px-3.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 firebaseUser
-                  ? 'border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                  : 'border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  ? 'border border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                  : 'border border-slate-200 dark:border-slate-700/80 bg-slate-100/80 dark:bg-slate-800/80 text-slate-800 dark:text-slate-100 hover:bg-slate-200/80 dark:hover:bg-slate-700'
               }`}
             >
               {firebaseUser ? <UserCheck className="w-3.5 h-3.5" /> : <KeyRound className="w-3.5 h-3.5" />}
@@ -441,7 +446,7 @@ export default function App() {
                 handleUpdatePreferences({ theme: theme === 'dark' ? 'light' : 'dark' })
               }
               aria-label="Toggle light or dark theme"
-              className="min-h-[38px] min-w-[38px] rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-200"
+              className="min-h-[38px] min-w-[38px] rounded-xl bg-slate-100/80 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/80 flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-200/80 dark:hover:bg-slate-700"
             >
               {theme === 'dark' ? (
                 <Sun className="w-4 h-4 text-amber-400" />
@@ -510,6 +515,7 @@ export default function App() {
                 pricing={pricingConfig}
                 providers={providers}
                 isAuthenticated={Boolean(firebaseUser)}
+                isEmailVerified={Boolean(firebaseUser?.emailVerified)}
                 isAdmin={isAdmin}
                 onSignInGoogle={handleSignInGoogle}
                 onOpenProfile={() => setAuthModalOpen(true)}
@@ -535,7 +541,7 @@ export default function App() {
       {/* Mobile Fixed 3-Section Bottom Navigation */}
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-30 h-[62px] pb-safe bg-white/95 dark:bg-[#0F172A]/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 grid grid-cols-3 items-center"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-30 h-[62px] pb-safe bg-white/95 dark:bg-[#0B1222]/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800/80 grid grid-cols-3 items-center"
       >
         {navItems.map((item) => {
           const Icon = item.icon;

@@ -156,23 +156,23 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
         {dailyWords.length > 0 && (
           <section
             aria-label="New words for today"
-            className="rounded-3xl border-2 border-blue-500/30 bg-gradient-to-br from-blue-50/90 via-white to-amber-50/70 dark:from-[#0F1E46]/70 dark:via-slate-900 dark:to-amber-950/20 p-5 sm:p-6 shadow-sm space-y-4"
+            className="rounded-3xl border border-blue-500/25 bg-gradient-to-br from-blue-50/75 via-white to-teal-50/50 dark:from-[#0E1B3A] dark:via-[#0F172A] dark:to-[#0C2029] p-5 sm:p-6 shadow-sm space-y-4"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-[#1D4ED8] text-white flex items-center justify-center shrink-0 shadow-sm">
                   <Calendar className="w-4 h-4" />
                 </div>
                 <div>
                   <h2 className="font-display text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
                     New Words for Today
                   </h2>
-                  <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
                     Tap Listen or Slow to hear clear daily pronunciation.
                   </p>
                 </div>
               </div>
-              <span className="text-xs font-extrabold text-emerald-600 dark:text-emerald-400">
+              <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
                 Updated Daily · Free
               </span>
             </div>
@@ -181,7 +181,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
               {dailyWords.map((item) => (
                 <div
                   key={item.id}
-                  className="rounded-2xl bg-white dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800 p-4 flex flex-col justify-between gap-3"
+                  className="rounded-2xl bg-white dark:bg-[#0B1222] border border-slate-200/80 dark:border-slate-800/90 p-4 flex flex-col justify-between gap-3 shadow-xs"
                 >
                   <div>
                     <div className="flex items-start justify-between gap-2">
@@ -189,7 +189,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
                         <div className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
                           {item.word}
                         </div>
-                        <div className="text-xs font-extrabold text-blue-600 dark:text-sky-400">
+                        <div className="text-xs font-bold text-[#1D4ED8] dark:text-sky-400">
                           {item.pronunciationGuide || item.phonetic}
                         </div>
                       </div>
@@ -200,12 +200,12 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
                           onReviewWord(item);
                         }}
                         aria-label={`Pronounce ${item.word}`}
-                        className="min-h-[36px] min-w-[36px] rounded-xl bg-blue-600 hover:bg-blue-500 text-white flex items-center justify-center shrink-0"
+                        className="min-h-[36px] min-w-[36px] rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white flex items-center justify-center shrink-0"
                       >
                         <Volume2 className="w-4 h-4" />
                       </button>
                     </div>
-                    <div className="mt-1.5 text-xs font-extrabold text-amber-600 dark:text-amber-400">
+                    <div className="mt-1.5 text-xs font-bold text-amber-600 dark:text-amber-400">
                       {item.somaliMeaning}
                     </div>
                     <p className="mt-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 leading-relaxed">
@@ -219,7 +219,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
                       handleSpeak(`dw_slow_${item.id}`, item.word, 0.72);
                       onReviewWord(item);
                     }}
-                    className="min-h-[34px] px-3 rounded-lg bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 text-left inline-flex items-center justify-between gap-2"
+                    className="min-h-[34px] px-3 rounded-lg bg-slate-100/90 dark:bg-slate-900 hover:bg-slate-200/90 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 text-left inline-flex items-center justify-between gap-2"
                   >
                     <span className="whitespace-nowrap">{speakingTextId === `dw_slow_${item.id}` ? 'Speaking...' : 'Slow (0.7x)'}</span>
                     <span className="font-mono text-[11px] text-slate-500 truncate">{item.phonetic}</span>
@@ -234,17 +234,17 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
         <div
           role="tablist"
           aria-label="Lesson level filter"
-          className="flex flex-wrap gap-2 p-1.5 rounded-2xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
+          className="flex flex-wrap gap-2 p-1.5 rounded-2xl bg-slate-100/90 dark:bg-[#0B1222] border border-slate-200/80 dark:border-slate-800/80"
         >
           {TRACK_FILTERS.map((tab) => {
             const active = filterTrack === tab.id;
             const activeStyle =
               tab.id === 'beginner'
-                ? 'bg-blue-600 text-white shadow-sm'
+                ? 'bg-[#1D4ED8] text-white shadow-sm'
                 : tab.id === 'intermediate'
                 ? 'bg-amber-400 text-slate-950 shadow-sm'
                 : tab.id === 'advanced'
-                ? 'bg-red-600 text-white shadow-sm'
+                ? 'bg-rose-600 text-white shadow-sm'
                 : 'bg-slate-900 dark:bg-white text-white dark:text-slate-950 shadow-sm';
 
             return (
@@ -284,16 +284,16 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
 
               const accentBorder =
                 track === 'beginner'
-                  ? 'border-blue-500/40 hover:border-blue-500'
+                  ? 'border-blue-500/25 hover:border-blue-500/60'
                   : track === 'intermediate'
-                  ? 'border-amber-500/45 hover:border-amber-400'
-                  : 'border-red-500/45 hover:border-red-500';
+                  ? 'border-amber-500/30 hover:border-amber-400/70'
+                  : 'border-rose-500/30 hover:border-rose-500/65';
 
               return (
                 <div
                   key={lesson.id}
-                  className={`rounded-3xl border-2 p-6 flex flex-col justify-between bg-white dark:bg-slate-900 shadow-sm transition-colors duration-100 ${
-                    unlocked ? accentBorder : 'border-slate-200 dark:border-slate-800 opacity-95'
+                  className={`rounded-3xl border p-6 flex flex-col justify-between bg-white dark:bg-[#0F172A] shadow-sm transition-colors duration-150 ${
+                    unlocked ? accentBorder : 'border-slate-200/80 dark:border-slate-800/80 opacity-95'
                   }`}
                 >
                   <div>
@@ -446,7 +446,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
       </div>
 
       {/* 5 Clean Fast Lesson Tabs */}
-      <div className="flex flex-wrap gap-2 p-1.5 rounded-2xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+      <div className="flex flex-wrap gap-2 p-1.5 rounded-2xl bg-slate-100/90 dark:bg-[#0B1222] border border-slate-200/80 dark:border-slate-800/80">
         {[
           { id: 'grammar', label: 'Easy Grammar', icon: BookOpen },
           { id: 'vocabulary', label: `Pronunciations & Words (${activeLesson.vocabulary.length})`, icon: FileText },
@@ -463,7 +463,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
               onClick={() => setActiveTab(tab.id as LessonTab)}
               className={`min-h-[42px] px-4 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 active
-                  ? 'bg-blue-600 text-white shadow-sm'
+                  ? 'bg-[#1D4ED8] text-white shadow-sm'
                   : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
               }`}
             >
@@ -475,7 +475,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
       </div>
 
       {activeTab === 'grammar' && (
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 p-6 sm:p-8 space-y-6">
+        <div className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/90 dark:border-slate-800/90 p-6 sm:p-8 space-y-6 shadow-sm">
           <div>
             <h2 className="font-display text-xl font-extrabold text-slate-900 dark:text-white">
               {activeLesson.grammarTopic}
@@ -485,7 +485,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
             </p>
           </div>
 
-          <div className="rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border-2 border-blue-200 dark:border-blue-500/30 p-4">
+          <div className="rounded-xl bg-blue-50/75 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-500/25 p-4">
             <div className="text-xs font-extrabold text-blue-700 dark:text-blue-300">Easy Pattern</div>
             <div className="mt-1 font-mono text-sm font-extrabold text-slate-900 dark:text-white">
               {activeLesson.grammarFormula}
@@ -532,7 +532,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
           {activeLesson.vocabulary.map((item, idx) => (
             <div
               key={item.id}
-              className="rounded-2xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 p-5 flex flex-col justify-between gap-3"
+              className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/90 dark:border-slate-800/90 p-5 flex flex-col justify-between gap-3 shadow-sm"
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
@@ -543,14 +543,14 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
                     {item.word}
                   </h3>
                   <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-extrabold text-blue-600 dark:text-sky-400">
+                    <span className="text-xs font-extrabold text-[#1D4ED8] dark:text-sky-400">
                       Say: {item.pronunciationGuide || item.word}
                     </span>
                     <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
                       {item.phonetic}
                     </span>
                   </div>
-                  <div className="text-sm font-extrabold text-amber-600 dark:text-amber-400 mt-1.5">
+                  <div className="text-sm font-bold text-amber-600 dark:text-amber-400 mt-1.5">
                     {item.somaliMeaning}
                   </div>
                 </div>
@@ -562,7 +562,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
                       onReviewWord(item);
                     }}
                     aria-label={`Pronounce ${item.word}`}
-                    className="min-h-[40px] px-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5"
+                    className="min-h-[40px] px-3 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-extrabold inline-flex items-center gap-1.5"
                   >
                     <Volume2 className="w-4 h-4" />
                     <span>{speakingTextId === item.id ? 'Playing...' : 'Say'}</span>
@@ -601,7 +601,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
           ).map((sent, idx) => (
             <div
               key={sent.id}
-              className="rounded-2xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+              className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/90 dark:border-slate-800/90 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm"
             >
               <div className="space-y-1.5 flex-1">
                 <div className="text-xs font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
@@ -610,7 +610,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
                 <div className="font-display text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white">
                   {sent.english}
                 </div>
-                <div className="text-xs font-bold text-blue-600 dark:text-sky-400">
+                <div className="text-xs font-bold text-[#1D4ED8] dark:text-sky-400">
                   Pronunciation: {sent.pronunciationTip}
                 </div>
                 <div className="text-xs sm:text-sm font-semibold text-amber-600 dark:text-amber-400">
@@ -622,7 +622,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
                 <button
                   type="button"
                   onClick={() => handleSpeak(`ds_${sent.id}`, sent.english, 1.0)}
-                  className="min-h-[42px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap"
+                  className="min-h-[42px] px-4 py-2 rounded-xl bg-[#1D4ED8] hover:bg-[#1E40AF] text-white text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap"
                 >
                   <Volume2 className="w-4 h-4" />
                   <span>{speakingTextId === `ds_${sent.id}` ? 'Speaking...' : 'Listen'}</span>
@@ -641,7 +641,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
       )}
 
       {activeTab === 'verbs' && (
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 p-6 overflow-x-auto">
+        <div className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/90 dark:border-slate-800/90 p-6 overflow-x-auto shadow-sm">
           <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white mb-4">
             {activeLesson.verbTitle}
           </h2>
@@ -660,7 +660,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
                 <tr key={row.baseForm}>
                   <td className="py-3.5 pr-4 font-extrabold text-slate-900 dark:text-white">{row.baseForm}</td>
                   <td className="py-3.5 pr-4 text-blue-600 dark:text-blue-400 font-bold">{row.pastForm}</td>
-                  <td className="py-3.5 pr-4 text-red-600 dark:text-red-400 font-bold">{row.participleForm}</td>
+                  <td className="py-3.5 pr-4 text-rose-600 dark:text-rose-400 font-bold">{row.participleForm}</td>
                   <td className="py-3.5 pr-4 font-semibold text-amber-700 dark:text-amber-300">{row.somaliMeaning}</td>
                   <td className="py-3.5 text-right">
                     <button
@@ -686,7 +686,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
       )}
 
       {activeTab === 'quiz' && (
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 p-6 sm:p-8 space-y-6">
+        <div className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/90 dark:border-slate-800/90 p-6 sm:p-8 space-y-6 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">

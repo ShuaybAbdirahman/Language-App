@@ -44,34 +44,80 @@ dotenv.config();
 
 const PORT = Number(process.env.PORT || 3000);
 const isProduction = process.env.NODE_ENV === 'production';
-const CHECKOUT_HMAC_SECRET =
-  process.env.CHECKOUT_HMAC_SECRET?.trim() ||
-  process.env.SESSION_SECRET?.trim() ||
-  crypto.randomBytes(32).toString('hex');
+
+function loadOrCreateCheckoutSecret(): string {
+  const configured = process.env.CHECKOUT_HMAC_SECRET?.trim() || process.env.SESSION_SECRET?.trim();
+  if (configured && configured.length >= 24) return configured;
+
+  const secretPath = path.resolve(process.cwd(), '.data', '.checkout-hmac-secret');
+  try {
+    if (fs.existsSync(secretPath)) {
+      const existing = fs.readFileSync(secretPath, 'utf8').trim();
+      if (existing.length >= 32) return existing;
+    }
+    fs.mkdirSync(path.dirname(secretPath), { recursive: true });
+    const generated = crypto.randomBytes(32).toString('hex');
+    fs.writeFileSync(secretPath, generated, { encoding: 'utf8', mode: 0o600 });
+    return generated;
+  } catch {
+    return crypto.randomBytes(32).toString('hex');
+  }
+}
+
+const CHECKOUT_HMAC_SECRET = loadOrCreateCheckoutSecret();
 
 const evcActionTimestamps = new Map<string, number[]>();
+const billingIpTimestamps = new Map<string, number[]>();
 
-function isRateLimitedEvc(userId: string, maxRequests = 12, windowMs = 600_000): boolean {
+function getClientIpHash(req: Request): string {
+  const forwarded = String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? 'local');
+  return hashClientIp(forwarded.split(',')[0].trim());
+}
+
+function checkSlidingRateLimit(
+  store: Map<string, number[]>,
+  key: string,
+  maxRequests: number,
+  windowMs: number
+): boolean {
   const now = Date.now();
-  const prev = (evcActionTimestamps.get(userId) ?? []).filter((ts) => now - ts < windowMs);
+  const prev = (store.get(key) ?? []).filter((ts) => now - ts < windowMs);
   if (prev.length >= maxRequests) {
-    evcActionTimestamps.set(userId, prev);
+    store.set(key, prev);
     return true;
   }
   prev.push(now);
-  evcActionTimestamps.set(userId, prev);
+  store.set(key, prev);
   return false;
+}
+
+function isRateLimitedEvc(userId: string, ipHash: string, maxRequests = 10, windowMs = 600_000): boolean {
+  const userLimited = checkSlidingRateLimit(evcActionTimestamps, userId, maxRequests, windowMs);
+  const ipLimited = checkSlidingRateLimit(billingIpTimestamps, ipHash, maxRequests * 2, windowMs);
+  return userLimited || ipLimited;
 }
 
 function signCheckoutIntent(payload: {
   intentId: string;
   userId: string;
+  ipHash: string;
   plan: string;
   amountUsd: number;
   senderPhone: string;
   expiresAtMs: number;
 }): string {
-  const body = `${payload.intentId}|${payload.userId}|${payload.plan}|${payload.amountUsd.toFixed(2)}|${payload.senderPhone}|${payload.expiresAtMs}`;
+  const body = `${payload.intentId}|${payload.userId}|${payload.ipHash}|${payload.plan}|${payload.amountUsd.toFixed(2)}|${payload.senderPhone}|${payload.expiresAtMs}`;
+  return crypto.createHmac('sha256', CHECKOUT_HMAC_SECRET).update(body).digest('hex');
+}
+
+function signCheckoutReveal(payload: {
+  intentId: string;
+  userId: string;
+  ipHash: string;
+  nonce: string;
+  amountUsd: number;
+}): string {
+  const body = `reveal|${payload.intentId}|${payload.userId}|${payload.ipHash}|${payload.nonce}|${payload.amountUsd.toFixed(2)}`;
   return crypto.createHmac('sha256', CHECKOUT_HMAC_SECRET).update(body).digest('hex');
 }
 
@@ -178,7 +224,9 @@ async function resolveCallerContext(req: Request): Promise<{
   isAdmin: boolean;
   tier: SubscriptionTier;
   quotaKey: string;
+  ipHash: string;
 }> {
+  const ipHash = getClientIpHash(req);
   const verified = await verifyFirebaseBearerToken(req.headers.authorization).catch(() => null);
   if (verified) {
     registerKnownUser(verified.uid);
@@ -197,11 +245,10 @@ async function resolveCallerContext(req: Request): Promise<{
       isAdmin,
       tier: isAdmin ? 'pro' : tier,
       quotaKey: `user:${verified.uid}`,
+      ipHash,
     };
   }
 
-  const forwarded = String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? 'local');
-  const ipHash = hashClientIp(forwarded.split(',')[0].trim());
   return {
     uid: null,
     email: '',
@@ -209,6 +256,7 @@ async function resolveCallerContext(req: Request): Promise<{
     isAdmin: false,
     tier: 'free',
     quotaKey: `anon:${ipHash}`,
+    ipHash,
   };
 }
 
@@ -625,7 +673,18 @@ function setupLanguageRoomSockets(server: http.Server): void {
 
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: '8mb' }));
+  app.disable('x-powered-by');
+  app.use(express.json({ limit: '4mb' }));
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+  });
+  app.use(['/api/billing', '/api/admin'], (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store, private, max-age=0');
+    res.setHeader('Pragma', 'no-cache');
+    next();
+  });
 
   app.get('/api/health', (_req: Request, res: Response) => {
     const hasKey = Boolean(getAiClient());
@@ -663,13 +722,18 @@ async function startServer() {
     const caller = await resolveCallerContext(req);
     if (!caller.uid) {
       res.status(401).json({
-        error: 'Please sign in with your verified Google account to start secure EVC Plus checkout.',
+        error: 'Please sign in with a verified email or Google account to start secure EVC Plus checkout.',
       });
       return;
     }
 
-    if (isRateLimitedEvc(caller.uid)) {
+    if (isRateLimitedEvc(caller.uid, caller.ipHash)) {
       res.status(429).json({ error: 'Too many checkout attempts. Please wait a few minutes and try again.' });
+      return;
+    }
+
+    if (caller.tier === 'pro' && !caller.isAdmin) {
+      res.status(409).json({ error: 'Your Pro membership is already active on this account.' });
       return;
     }
 
@@ -682,42 +746,60 @@ async function startServer() {
     const normalizedSender = normalizeSomaliPhone(String(senderPhone || ''));
     if (!normalizedSender) {
       res.status(400).json({
-        error: 'Enter a valid Somali EVC Plus mobile number (for example 061xxxxxxx or 25261xxxxxxx).',
+        error: 'Enter a valid 12-digit Somali EVC Plus number (for example 061xxxxxxx or 25261xxxxxxx).',
       });
       return;
     }
 
     const ledger = loadLedger();
+    const pendingUserRequests = ledger.evcRequests.filter(
+      (r) => r.userId === caller.uid && r.status === 'pending'
+    ).length;
+    if (pendingUserRequests >= 2) {
+      res.status(429).json({
+        error: 'You already have 2 EVC Plus payments waiting for Owner confirmation. Please wait before submitting another.',
+      });
+      return;
+    }
+
+    // Invalidate any older unconsumed intents for this user so only 1 session stays active
+    const now = Date.now();
+    for (const [key, item] of Object.entries(ledger.evcIntents)) {
+      if (item.userId === caller.uid && !item.consumed) {
+        item.consumed = true;
+        item.consumedAtIso = new Date().toISOString();
+      }
+      if (now - item.expiresAtMs > 3600_000) {
+        delete ledger.evcIntents[key];
+      }
+    }
+
     const amountUsd = getPlanPrice(plan);
-    const intentId = `intent_${crypto.randomUUID().slice(0, 14)}`;
-    const expiresAtMs = Date.now() + 10 * 60 * 1000;
+    const intentId = `intent_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
+    const expiresAtMs = now + 8 * 60 * 1000;
     const maskedMerchantPhone = maskMerchantPhone(EVC_MERCHANT_NUMBER);
 
     ledger.evcIntents[intentId] = {
       intentId,
       userId: caller.uid,
       userEmail: caller.email,
+      ipHash: caller.ipHash,
       plan,
       amountUsd,
       senderPhone: normalizedSender,
       maskedMerchantPhone,
+      revealCount: 0,
       consumed: false,
       expiresAtMs,
       createdAtIso: new Date().toISOString(),
     };
 
-    // Prune expired intents older than 1 hour
-    const now = Date.now();
-    for (const [key, item] of Object.entries(ledger.evcIntents)) {
-      if (now - item.expiresAtMs > 3600_000) {
-        delete ledger.evcIntents[key];
-      }
-    }
     saveLedger(ledger);
 
     const intentToken = signCheckoutIntent({
       intentId,
       userId: caller.uid,
+      ipHash: caller.ipHash,
       plan,
       amountUsd,
       senderPhone: normalizedSender,
@@ -742,6 +824,11 @@ async function startServer() {
       return;
     }
 
+    if (isRateLimitedEvc(caller.uid, caller.ipHash, 14, 600_000)) {
+      res.status(429).json({ error: 'Too many security reveal attempts. Please wait a few minutes.' });
+      return;
+    }
+
     const { intentId, intentToken, acceptedSecurityCheck } = req.body ?? {};
     if (
       typeof intentId !== 'string' ||
@@ -754,8 +841,8 @@ async function startServer() {
 
     const ledger = loadLedger();
     const intent = ledger.evcIntents[intentId];
-    if (!intent || intent.userId !== caller.uid) {
-      res.status(403).json({ error: 'Checkout session does not match your verified account.' });
+    if (!intent || intent.userId !== caller.uid || (intent.ipHash && intent.ipHash !== caller.ipHash)) {
+      res.status(403).json({ error: 'Checkout session does not match your verified account and network session.' });
       return;
     }
     if (intent.consumed) {
@@ -766,10 +853,15 @@ async function startServer() {
       res.status(410).json({ error: 'Checkout security session expired. Refresh and verify again.' });
       return;
     }
+    if ((intent.revealCount ?? 0) >= 2) {
+      res.status(429).json({ error: 'Reveal limit reached for this session. Restart checkout for a fresh token.' });
+      return;
+    }
 
     const expectedSig = signCheckoutIntent({
       intentId: intent.intentId,
       userId: intent.userId,
+      ipHash: intent.ipHash || caller.ipHash,
       plan: intent.plan,
       amountUsd: intent.amountUsd,
       senderPhone: intent.senderPhone,
@@ -780,8 +872,18 @@ async function startServer() {
       return;
     }
 
-    const nonce = crypto.randomBytes(12).toString('hex');
+    const nonce = crypto.randomBytes(16).toString('hex');
+    const revealSignature = signCheckoutReveal({
+      intentId: intent.intentId,
+      userId: intent.userId,
+      ipHash: intent.ipHash || caller.ipHash,
+      nonce,
+      amountUsd: intent.amountUsd,
+    });
+
     intent.nonce = nonce;
+    intent.revealSignature = revealSignature;
+    intent.revealCount = (intent.revealCount ?? 0) + 1;
     intent.revealedAtIso = new Date().toISOString();
     saveLedger(ledger);
 
@@ -789,7 +891,7 @@ async function startServer() {
       intentId: intent.intentId,
       merchantNumber: EVC_MERCHANT_NUMBER,
       ussdCode: buildEvcUssdCode(EVC_MERCHANT_NUMBER, intent.amountUsd),
-      nonce,
+      nonce: `${nonce}.${revealSignature}`,
       amountUsd: intent.amountUsd,
       expiresAtMs: intent.expiresAtMs,
     });
@@ -804,7 +906,7 @@ async function startServer() {
       return;
     }
 
-    if (isRateLimitedEvc(caller.uid)) {
+    if (isRateLimitedEvc(caller.uid, caller.ipHash, 8, 600_000)) {
       res.status(429).json({ error: 'Rate limit exceeded. Please wait before submitting another request.' });
       return;
     }
@@ -822,15 +924,25 @@ async function startServer() {
     const cleanRef = normalizeTransactionRef(String(transactionRef || ''));
     if (!isValidTransactionRef(cleanRef)) {
       res.status(400).json({
-        error: 'Enter the exact EVC Plus SMS confirmation code or transaction reference (minimum 4 letters/digits).',
+        error: 'Enter the exact official EVC Plus SMS confirmation code (at least 6 characters with 4+ digits, no dummy sequences).',
       });
       return;
     }
 
     const ledger = loadLedger();
+    const pendingUserRequests = ledger.evcRequests.filter(
+      (r) => r.userId === caller.uid && r.status === 'pending'
+    ).length;
+    if (pendingUserRequests >= 2) {
+      res.status(429).json({
+        error: 'Maximum of 2 pending EVC Plus requests reached. Please wait for Owner confirmation.',
+      });
+      return;
+    }
+
     const intent = ledger.evcIntents[intentId];
-    if (!intent || intent.userId !== caller.uid) {
-      res.status(403).json({ error: 'Verified checkout session not found for this account.' });
+    if (!intent || intent.userId !== caller.uid || (intent.ipHash && intent.ipHash !== caller.ipHash)) {
+      res.status(403).json({ error: 'Verified checkout session not found for this account and network session.' });
       return;
     }
     if (intent.consumed) {
@@ -845,39 +957,71 @@ async function startServer() {
     const expectedSig = signCheckoutIntent({
       intentId: intent.intentId,
       userId: intent.userId,
+      ipHash: intent.ipHash || caller.ipHash,
       plan: intent.plan,
       amountUsd: intent.amountUsd,
       senderPhone: intent.senderPhone,
       expiresAtMs: intent.expiresAtMs,
     });
-    if (!safeTimingEqual(intentToken, expectedSig) || !intent.nonce || !safeTimingEqual(nonce, intent.nonce)) {
-      res.status(403).json({ error: 'Security nonce mismatch. Reveal step must be completed before submission.' });
+    const [submittedNonce, submittedRevealSig = ''] = nonce.split('.');
+    const expectedRevealSig = intent.nonce
+      ? signCheckoutReveal({
+          intentId: intent.intentId,
+          userId: intent.userId,
+          ipHash: intent.ipHash || caller.ipHash,
+          nonce: intent.nonce,
+          amountUsd: intent.amountUsd,
+        })
+      : '';
+
+    if (
+      !safeTimingEqual(intentToken, expectedSig) ||
+      !intent.nonce ||
+      !intent.revealedAtIso ||
+      !submittedNonce ||
+      !safeTimingEqual(submittedNonce, intent.nonce) ||
+      !expectedRevealSig ||
+      !safeTimingEqual(submittedRevealSig, expectedRevealSig)
+    ) {
+      res.status(403).json({ error: 'Security token mismatch. Complete Step 3 and Step 4 cleanly before submission.' });
       return;
     }
 
     const duplicateRef =
-      ledger.evcRequests.some((r) => normalizeTransactionRef(r.transactionRef) === cleanRef) ||
-      ledger.transactions.some((t) => normalizeTransactionRef(t.externalRef).includes(cleanRef));
+      ledger.evcRequests.some(
+        (r) => r.status !== 'rejected' && normalizeTransactionRef(r.transactionRef) === cleanRef
+      ) ||
+      ledger.transactions.some((t) => {
+        const normalizedExt = normalizeTransactionRef(t.externalRef);
+        return normalizedExt === cleanRef || normalizedExt.includes(`(${cleanRef})`);
+      });
     if (duplicateRef) {
       res.status(409).json({
-        error: 'This EVC transaction reference has already been submitted. Each receipt can only be claimed once.',
+        error: 'This EVC transaction reference has already been submitted. Each SMS receipt can only be used once.',
       });
       return;
     }
 
-    intent.consumed = true;
     const nowIso = new Date().toISOString();
+    intent.consumed = true;
+    intent.consumedAtIso = nowIso;
+
+    const cleanUserName =
+      String(userName || caller.email.split('@')[0] || 'Learner')
+        .replace(/[\r\n\t<>]/g, ' ')
+        .trim()
+        .slice(0, 80) || 'Learner';
 
     const requestRecord: EvcPaymentRequest = {
       id: `evc_req_${crypto.randomUUID().slice(0, 12)}`,
       userId: caller.uid,
       userEmail: caller.email,
-      userName: String(userName || caller.email.split('@')[0] || 'Learner').trim().slice(0, 80),
+      userName: cleanUserName,
       plan: intent.plan,
       amountUsd: intent.amountUsd,
       senderPhone: intent.senderPhone,
       transactionRef: cleanRef,
-      merchantNumber: EVC_MERCHANT_NUMBER,
+      merchantNumber: maskMerchantPhone(EVC_MERCHANT_NUMBER),
       status: 'pending',
       createdAtIso: nowIso,
       updatedAtIso: nowIso,
@@ -892,7 +1036,7 @@ async function startServer() {
     res.json({
       submitted: true,
       request: requestRecord,
-      message: `Submitted $${intent.amountUsd.toFixed(2)} EVC Plus verification (Ref: ${cleanRef}). Owner verification activates Pro once confirmed.`,
+      message: `Submitted $${intent.amountUsd.toFixed(2)} EVC Plus verification (Ref: ${cleanRef}). Owner confirmation activates Pro once verified.`,
     });
   });
 
@@ -903,7 +1047,13 @@ async function startServer() {
       return;
     }
     const ledger = loadLedger();
-    const own = ledger.evcRequests.filter((r) => r.userId === caller.uid).slice(0, 25);
+    const own = ledger.evcRequests
+      .filter((r) => r.userId === caller.uid)
+      .slice(0, 25)
+      .map((r) => ({
+        ...r,
+        merchantNumber: maskMerchantPhone(r.merchantNumber || EVC_MERCHANT_NUMBER),
+      }));
     res.json({ requests: own });
   });
 
@@ -913,6 +1063,11 @@ async function startServer() {
       res.status(401).json({
         error: 'Please sign in with your verified Google account before activating or verifying a subscription.',
       });
+      return;
+    }
+
+    if (isRateLimitedEvc(caller.uid, caller.ipHash, 10, 600_000)) {
+      res.status(429).json({ error: 'Too many payment verification attempts. Please wait a few minutes.' });
       return;
     }
 
@@ -946,8 +1101,12 @@ async function startServer() {
         return;
       }
       const sessionId = typeof receiptOrSessionId === 'string' ? receiptOrSessionId.trim() : '';
-      if (!sessionId) {
+      if (!sessionId || !/^cs_[a-zA-Z0-9_]{12,120}$/.test(sessionId)) {
         res.status(400).json({ error: 'A valid Stripe Checkout Session ID is required.' });
+        return;
+      }
+      if (ledger.transactions.some((t) => t.provider === 'stripe' && t.externalRef === sessionId)) {
+        res.status(409).json({ error: 'This Stripe checkout session has already been redeemed.' });
         return;
       }
       try {
@@ -962,6 +1121,7 @@ async function startServer() {
         const sessionData = (await stripeRes.json()) as {
           payment_status?: string;
           amount_total?: number;
+          client_reference_id?: string | null;
           error?: { message?: string };
         };
         if (!stripeRes.ok || sessionData.payment_status !== 'paid') {
@@ -970,7 +1130,16 @@ async function startServer() {
           });
           return;
         }
-        const paidUsd = Number(((sessionData.amount_total ?? expectedAmount * 100) / 100).toFixed(2));
+        if (sessionData.client_reference_id && sessionData.client_reference_id !== caller.uid) {
+          res.status(403).json({ error: 'Stripe checkout session belongs to a different account.' });
+          return;
+        }
+        const expectedCents = Math.round(expectedAmount * 100);
+        if (typeof sessionData.amount_total !== 'number' || sessionData.amount_total < expectedCents - 1) {
+          res.status(402).json({ error: 'Stripe paid amount does not cover the selected plan price.' });
+          return;
+        }
+        const paidUsd = Number((sessionData.amount_total / 100).toFixed(2));
         const nowIso = new Date().toISOString();
         const tx: TransactionRecord = {
           id: `tx_${crypto.randomUUID().slice(0, 12)}`,
@@ -1095,9 +1264,11 @@ async function startServer() {
         });
         return;
       }
-      const cleanPhone = typeof phoneNumber === 'string' ? phoneNumber.replace(/[^0-9+]/g, '') : '';
-      if (cleanPhone.length < 8) {
-        res.status(400).json({ error: 'Please enter a valid Somali mobile money number (EVC Plus / Zaad / Sahal).' });
+      const cleanPhone = normalizeSomaliPhone(String(phoneNumber || ''));
+      if (!cleanPhone) {
+        res.status(400).json({
+          error: 'Please enter a valid 12-digit Somali mobile money number (EVC Plus / Zaad / Sahal).',
+        });
         return;
       }
 
@@ -1466,6 +1637,21 @@ async function startServer() {
     const reqItem = ledger.evcRequests.find((r) => r.id === requestId);
     if (!reqItem) {
       res.status(404).json({ error: 'EVC Plus payment request not found.' });
+      return;
+    }
+    if (reqItem.status !== 'pending') {
+      res.status(409).json({ error: `This request was already ${reqItem.status}.` });
+      return;
+    }
+
+    const normalizedRef = normalizeTransactionRef(reqItem.transactionRef);
+    if (
+      decision === 'approved' &&
+      ledger.transactions.some(
+        (t) => t.status === 'succeeded' && normalizeTransactionRef(t.externalRef).includes(normalizedRef)
+      )
+    ) {
+      res.status(409).json({ error: 'Duplicate EVC transaction reference already approved in ledger.' });
       return;
     }
 
