@@ -18,7 +18,7 @@ Welcome to **LinguaMaster**, a fast, clean English learning web application feat
 1. Copy `.env.example` to `.env` and add your `GEMINI_API_KEY` if cloud TTS is enabled.
 2. Install dependencies:
    ```bash
-   npm install
+   npm install --legacy-peer-deps
    ```
 3. Start development server:
    ```bash
