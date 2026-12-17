@@ -2288,7 +2288,7 @@ Avoid repeating already mastered words: ${avoidList}`,
     app.get('*', (req: Request, res: Response) => {
       const indexHtml = path.join(distDir, 'index.html');
       if (fs.existsSync(indexHtml)) {
-        const defaultOrigin = 'https://ais-pre-2mxymef7cudhhn7nwmobmd-93098090196.europe-west2.run.app';
+        const defaultOrigin = 'https://ais-pre-efgdlaklqmpvppctwh63kt-475999496919.europe-west3.run.app';
         const configuredOrigin = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
         const reqHost = req.get('host');
         const reqOrigin = reqHost ? `${req.protocol}://${reqHost}` : '';
