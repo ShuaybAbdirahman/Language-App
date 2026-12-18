@@ -91,7 +91,7 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
             English Vocabulary Bank
           </h1>
           <p className="mt-1 text-xs sm:text-sm font-semibold text-slate-500 dark:text-slate-400">
-            {filteredWords.length} essential words · Somali meanings, real examples &amp; clear audio
+            {filteredWords.length} essential words · Simple meanings, real examples &amp; clear audio
           </p>
         </div>
 
@@ -136,7 +136,7 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
             <span className="font-display text-2xl font-extrabold">{dailyWord.word}</span>
             <span className="text-xs font-mono-nums text-blue-200">{dailyWord.phonetic}</span>
             <span className="text-xs text-amber-300 font-extrabold">
-              Somali: {dailyWord.somaliMeaning}
+              Meaning: {dailyWord.somaliMeaning}
             </span>
           </div>
         </div>
@@ -167,7 +167,7 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <label htmlFor="vocab-search" className="sr-only">
-            Search English words or Somali meanings
+            Search English words or meanings
           </label>
           <input
             id="vocab-search"
@@ -177,7 +177,7 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
               setSearchQuery(e.target.value);
               setCardIndex(0);
             }}
-            placeholder="Search English words or Somali meaning..."
+            placeholder="Search English words or meanings..."
             className="w-full min-h-[44px] pl-10 pr-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
         </div>
@@ -241,7 +241,7 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                   </div>
 
                   <div className="text-sm font-extrabold text-amber-600 dark:text-amber-400">
-                    Somali: {item.somaliMeaning}
+                    Meaning: {item.somaliMeaning}
                   </div>
 
                   <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
@@ -315,7 +315,7 @@ export const VocabularyView: React.FC<VocabularyViewProps> = ({
                 {flipped && (
                   <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-2">
                     <div className="text-base font-extrabold text-amber-600 dark:text-amber-400">
-                      Somali: {activeCard.somaliMeaning}
+                      Meaning: {activeCard.somaliMeaning}
                     </div>
                     <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
                       {activeCard.exampleSentence}

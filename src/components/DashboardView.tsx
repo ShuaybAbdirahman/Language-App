@@ -246,7 +246,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
             {isPro
               ? 'All Beginner, Intermediate, and Advanced English lessons are unlocked on your account.'
-              : `Beginner stays free forever, and Pro unlocks Intermediate and Advanced for $${pricing.monthlyPriceUsd.toFixed(2)}/mo or $${pricing.annualPriceUsd.toFixed(2)}/yr.`}
+              : `Beginner stays free forever, and LinguaMaster Pro unlocks Intermediate and Advanced for $${pricing.monthlyPriceUsd.toFixed(2)}/mo.`}
           </p>
         </div>
 

@@ -3,8 +3,8 @@
 
 @layer base {
   :root {
-    --font-display: 'Plus Jakarta Sans', 'Manrope', system-ui, -apple-system, sans-serif;
-    --font-sans: 'Manrope', system-ui, -apple-system, sans-serif;
+    --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, monospace;
     --bg-canvas: #F7F9FC;
     --bg-surface: #FFFFFF;
@@ -22,9 +22,9 @@
   body {
     font-family: var(--font-sans);
     font-size: 16px;
-    font-weight: 500;
-    line-height: 1.62;
-    letter-spacing: -0.005em;
+    font-weight: 400;
+    line-height: 1.5;
+    letter-spacing: -0.006em;
     background-color: var(--bg-canvas);
     overflow-x: hidden;
   }
@@ -32,7 +32,11 @@
   h1, h2, h3, h4, .font-display {
     font-family: var(--font-display);
     font-weight: 800;
-    letter-spacing: -0.024em;
+    letter-spacing: -0.025em;
+  }
+
+  button {
+    font-family: var(--font-display);
   }
 
   button:not(:disabled),
@@ -51,6 +55,22 @@
   [role="button"]:not([aria-disabled="true"]):active {
     transform: scale(0.98);
   }
+}
+
+.hero-title {
+  font-family: var(--font-display);
+  font-size: clamp(2.15rem, 4.4vw, 3.45rem);
+  font-weight: 800;
+  line-height: 1.07;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.bg-edu-grid {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+  background-size: 40px 40px;
 }
 
 .font-mono-nums {

@@ -19,6 +19,12 @@ import type {
 } from './src/types/lingua';
 import {
   buildEvcUssdCode,
+  extractCoreReceiptDigits,
+  formatLocalEvcNumber,
+  isAllowedAudioMimeType,
+  isAllowedOrigin,
+  isReservedPlatformPhone,
+  isSafeCertificateId,
   isValidTransactionRef,
   maskMerchantPhone,
   normalizeSomaliPhone,
@@ -28,17 +34,28 @@ import { computeRevenueAnalytics, getEffectiveTier } from './src/utils/subscript
 import { hashClientIp, verifyFirebaseBearerToken } from './server/firebaseAuth';
 import {
   appendRoomMessage,
+  clearSecurityStrikes,
   EVC_MERCHANT_NUMBER,
+  getActiveLockoutRemainingMs,
+  getLearnerBeginnerProgress,
   getProviderAvailability,
   getQuotaStatus,
   getRoomHistory,
+  getStrikeCount,
   getUserEntitlement,
+  hashOwnerPasscode,
+  initializeLedgerStore,
   isAuthorizedServerAdmin,
   loadLedger,
   recordAiUsageAndCheckQuota,
+  recordSecurityStrike,
   registerKnownUser,
+  saveLearnerBeginnerProgress,
   saveLedger,
+  verifyOwnerPasscode,
+  WHATSAPP_SUPPORT_NUMBER,
 } from './server/ledgerStore';
+import { deleteCatalogLessonFromSupabase } from './server/supabaseStore';
 
 dotenv.config();
 
@@ -68,6 +85,22 @@ const CHECKOUT_HMAC_SECRET = loadOrCreateCheckoutSecret();
 
 const evcActionTimestamps = new Map<string, number[]>();
 const billingIpTimestamps = new Map<string, number[]>();
+const usedChallengeIds = new Map<string, number>();
+
+function signHumanChallenge(payload: {
+  challengeId: string;
+  userKey: string;
+  expectedAnswer: number;
+  issuedAtMs: number;
+}): string {
+  const body = `chal|${payload.challengeId}|${payload.userKey}|${payload.expectedAnswer}|${payload.issuedAtMs}`;
+  return crypto.createHmac('sha256', CHECKOUT_HMAC_SECRET).update(body).digest('hex');
+}
+
+function generatePaymentTag(): string {
+  const digits = crypto.randomInt(1000, 9999);
+  return `LM-${digits}`;
+}
 
 function getClientIpHash(req: Request): string {
   const forwarded = String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? 'local');
@@ -91,7 +124,7 @@ function checkSlidingRateLimit(
   return false;
 }
 
-function isRateLimitedEvc(userId: string, ipHash: string, maxRequests = 10, windowMs = 600_000): boolean {
+function isRateLimitedEvc(userId: string, ipHash: string, maxRequests = 8, windowMs = 600_000): boolean {
   const userLimited = checkSlidingRateLimit(evcActionTimestamps, userId, maxRequests, windowMs);
   const ipLimited = checkSlidingRateLimit(billingIpTimestamps, ipHash, maxRequests * 2, windowMs);
   return userLimited || ipLimited;
@@ -104,9 +137,10 @@ function signCheckoutIntent(payload: {
   plan: string;
   amountUsd: number;
   senderPhone: string;
+  paymentTag: string;
   expiresAtMs: number;
 }): string {
-  const body = `${payload.intentId}|${payload.userId}|${payload.ipHash}|${payload.plan}|${payload.amountUsd.toFixed(2)}|${payload.senderPhone}|${payload.expiresAtMs}`;
+  const body = `${payload.intentId}|${payload.userId}|${payload.ipHash}|${payload.plan}|${payload.amountUsd.toFixed(2)}|${payload.senderPhone}|${payload.paymentTag}|${payload.expiresAtMs}`;
   return crypto.createHmac('sha256', CHECKOUT_HMAC_SECRET).update(body).digest('hex');
 }
 
@@ -119,6 +153,47 @@ function signCheckoutReveal(payload: {
 }): string {
   const body = `reveal|${payload.intentId}|${payload.userId}|${payload.ipHash}|${payload.nonce}|${payload.amountUsd.toFixed(2)}`;
   return crypto.createHmac('sha256', CHECKOUT_HMAC_SECRET).update(body).digest('hex');
+}
+
+function isValidLearnerId(val: unknown): val is string {
+  return typeof val === 'string' && /^lm_[a-zA-Z0-9_-]{8,48}$/.test(val.trim());
+}
+
+function signLearnerSessionToken(learnerId: string, issuedAtMs: number): string {
+  const sig = crypto
+    .createHmac('sha256', CHECKOUT_HMAC_SECRET)
+    .update(`learner|${learnerId}|${issuedAtMs}`)
+    .digest('hex');
+  return `lm1.${learnerId}.${issuedAtMs}.${sig}`;
+}
+
+function verifyLearnerSessionToken(learnerId: string, token: string): boolean {
+  if (!isValidLearnerId(learnerId) || typeof token !== 'string') return false;
+  const parts = token.split('.');
+  if (parts.length !== 4 || parts[0] !== 'lm1' || parts[1] !== learnerId) return false;
+  const issuedAtMs = Number(parts[2]);
+  if (!Number.isFinite(issuedAtMs) || Date.now() - issuedAtMs > 30 * 24 * 3600_000) return false;
+  const expected = signLearnerSessionToken(learnerId, issuedAtMs);
+  return safeTimingEqual(token, expected);
+}
+
+function signOwnerSessionToken(issuedAtMs: number): string {
+  const sig = crypto
+    .createHmac('sha256', CHECKOUT_HMAC_SECRET)
+    .update(`owner|owner_studio|${issuedAtMs}`)
+    .digest('hex');
+  return `ow1.owner_studio.${issuedAtMs}.${sig}`;
+}
+
+function verifyOwnerSessionToken(authHeader: string | undefined): boolean {
+  if (!authHeader || !authHeader.startsWith('Bearer ')) return false;
+  const token = authHeader.slice(7).trim();
+  const parts = token.split('.');
+  if (parts.length !== 4 || parts[0] !== 'ow1' || parts[1] !== 'owner_studio') return false;
+  const issuedAtMs = Number(parts[2]);
+  if (!Number.isFinite(issuedAtMs) || Date.now() - issuedAtMs > 24 * 3600_000) return false;
+  const expected = signOwnerSessionToken(issuedAtMs);
+  return safeTimingEqual(token, expected);
 }
 
 function getAiClient(): GoogleGenAI | null {
@@ -189,7 +264,7 @@ function formatGeminiError(err: unknown): { status: number; message: string } {
   }
   return {
     status: 502,
-    message: `AI service error: ${extracted.slice(0, 220)}`,
+    message: 'Speech service encountered a temporary upstream error. Please try again shortly.',
   };
 }
 
@@ -227,6 +302,42 @@ async function resolveCallerContext(req: Request): Promise<{
   ipHash: string;
 }> {
   const ipHash = getClientIpHash(req);
+
+  if (verifyOwnerSessionToken(req.headers.authorization)) {
+    return {
+      uid: 'owner_studio',
+      email: 'owner@linguamaster.local',
+      isSuperAdmin: true,
+      isAdmin: true,
+      tier: 'pro',
+      quotaKey: 'owner:studio',
+      ipHash,
+    };
+  }
+
+  const learnerIdHeader = typeof req.headers['x-learner-id'] === 'string' ? req.headers['x-learner-id'].trim() : '';
+  const learnerTokenHeader =
+    typeof req.headers['x-learner-token'] === 'string' ? req.headers['x-learner-token'].trim() : '';
+  if (learnerIdHeader && learnerTokenHeader && verifyLearnerSessionToken(learnerIdHeader, learnerTokenHeader)) {
+    registerKnownUser(learnerIdHeader);
+    const entitlement = getUserEntitlement(learnerIdHeader);
+    const tier = entitlement
+      ? getEffectiveTier({
+          subscriptionTier: entitlement.tier,
+          subscriptionStatus: entitlement.status,
+        })
+      : 'free';
+    return {
+      uid: learnerIdHeader,
+      email: '',
+      isSuperAdmin: false,
+      isAdmin: false,
+      tier,
+      quotaKey: `user:${learnerIdHeader}`,
+      ipHash,
+    };
+  }
+
   const verified = await verifyFirebaseBearerToken(req.headers.authorization).catch(() => null);
   if (verified) {
     registerKnownUser(verified.uid);
@@ -296,7 +407,19 @@ function generateInviteCode(): string {
 }
 
 function setupLanguageRoomSockets(server: http.Server): void {
-  const wss = new WebSocketServer({ server, path: '/ws/rooms' });
+  const wss = new WebSocketServer({
+    server,
+    path: '/ws/rooms',
+    maxPayload: 16 * 1024,
+    verifyClient: (info, done) => {
+      const allowed = isAllowedOrigin(
+        info.origin,
+        info.req.headers.host,
+        process.env.APP_URL
+      );
+      done(allowed, allowed ? undefined : 403, allowed ? undefined : 'Forbidden Origin');
+    },
+  });
   const rooms = new Map<string, Set<RoomSocketMeta>>();
   const roomLimits = new Map<string, { maxSeats: number; inviteCode?: string; topic?: string }>();
   const inviteCodeToRoomId = new Map<string, string>();
@@ -336,6 +459,8 @@ function setupLanguageRoomSockets(server: http.Server): void {
 
   wss.on('connection', (ws: WebSocket) => {
     let clientMeta: RoomSocketMeta | null = null;
+    const socketStableId = `sock_${crypto.randomUUID().slice(0, 12)}`;
+    const socketEventTimestamps: number[] = [];
 
     const detachCurrent = () => {
       removeFromDuoQueue(ws);
@@ -420,6 +545,23 @@ function setupLanguageRoomSockets(server: http.Server): void {
 
     ws.on('message', (raw) => {
       try {
+        const now = Date.now();
+        while (socketEventTimestamps.length > 0 && now - socketEventTimestamps[0] > 10_000) {
+          socketEventTimestamps.shift();
+        }
+        if (socketEventTimestamps.length >= 25) {
+          ws.send(JSON.stringify({ type: 'room:error', error: 'Slow down slightly before sending more events.' }));
+          return;
+        }
+        socketEventTimestamps.push(now);
+
+        // Prune stale queue entries older than 10 minutes
+        for (let i = duoQueue.length - 1; i >= 0; i--) {
+          if (now - duoQueue[i].queuedAtMs > 600_000 || duoQueue[i].ws.readyState !== WebSocket.OPEN) {
+            duoQueue.splice(i, 1);
+          }
+        }
+
         const msg = JSON.parse(raw.toString()) as {
           type?: string;
           roomId?: string;
@@ -434,10 +576,12 @@ function setupLanguageRoomSockets(server: http.Server): void {
           isTyping?: boolean;
         };
 
-        const safeUid = String(msg.userId ?? `guest_${crypto.randomUUID().slice(0, 8)}`)
-          .replace(/[^a-zA-Z0-9_-]/g, '')
-          .slice(0, 128);
-        const safeName = String(msg.userName ?? 'Learner').trim().slice(0, 80) || 'Learner';
+        const safeUid = socketStableId;
+        const safeName =
+          String(msg.userName ?? 'Learner')
+            .replace(/[\r\n\t<>]/g, ' ')
+            .trim()
+            .slice(0, 80) || 'Learner';
         const safeLevel: CefrLevel = validateCefr(msg.userLevel) ? msg.userLevel : 'A1';
 
         if (msg.type === 'duo:find') {
@@ -675,14 +819,30 @@ async function startServer() {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '4mb' }));
-  app.use((_req, res, next) => {
+  app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(self), geolocation=()');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
     next();
   });
-  app.use(['/api/billing', '/api/admin'], (_req, res, next) => {
+
+  app.use(['/api/billing', '/api/admin', '/api/certificates', '/api/progress'], (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store, private, max-age=0');
     res.setHeader('Pragma', 'no-cache');
+
+    // Enforce same-origin checks on state-changing requests carrying a browser Origin header
+    if (
+      req.method !== 'GET' &&
+      req.method !== 'HEAD' &&
+      !req.originalUrl.startsWith('/api/billing/webhook')
+    ) {
+      const origin = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
+      if (!isAllowedOrigin(origin, req.get('host'), process.env.APP_URL)) {
+        res.status(403).json({ error: 'Cross-site request origin blocked for security.' });
+        return;
+      }
+    }
     next();
   });
 
@@ -705,6 +865,7 @@ async function startServer() {
       pricing: ledger.pricing,
       providers: getProviderAvailability(),
       evcMaskedMerchantNumber: maskMerchantPhone(EVC_MERCHANT_NUMBER),
+      whatsappSupportPhone: WHATSAPP_SUPPORT_NUMBER,
       caller: {
         authenticated: Boolean(caller.uid),
         isAdmin: caller.isAdmin,
@@ -718,16 +879,79 @@ async function startServer() {
     });
   });
 
+  app.get('/api/billing/session', (req: Request, res: Response) => {
+    const origin = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
+    if (!isAllowedOrigin(origin, req.get('host'), process.env.APP_URL)) {
+      res.status(403).json({ error: 'Cross-site session request blocked.' });
+      return;
+    }
+    const ipHash = getClientIpHash(req);
+    if (checkSlidingRateLimit(billingIpTimestamps, `sess:${ipHash}`, 40, 600_000)) {
+      res.status(429).json({ error: 'Too many session requests. Please wait a moment.' });
+      return;
+    }
+    const rawId = typeof req.query.learnerId === 'string' ? req.query.learnerId.trim() : '';
+    const learnerId = isValidLearnerId(rawId)
+      ? rawId
+      : `lm_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
+    registerKnownUser(learnerId);
+    const learnerToken = signLearnerSessionToken(learnerId, Date.now());
+    res.json({ learnerId, learnerToken });
+  });
+
+  app.get('/api/billing/challenge', async (req: Request, res: Response) => {
+    const caller = await resolveCallerContext(req);
+    if (checkSlidingRateLimit(billingIpTimestamps, `chal:${caller.ipHash}`, 30, 600_000)) {
+      res.status(429).json({ error: 'Too many security check refreshes. Please wait a moment.' });
+      return;
+    }
+
+    const a = crypto.randomInt(2, 10);
+    const b = crypto.randomInt(1, 9);
+    const expectedAnswer = a + b;
+    const challengeId = `ch_${crypto.randomUUID().replace(/-/g, '').slice(0, 14)}`;
+    const issuedAtMs = Date.now();
+    const userKey = caller.uid ?? caller.ipHash;
+    const sig = signHumanChallenge({
+      challengeId,
+      userKey,
+      expectedAnswer,
+      issuedAtMs,
+    });
+
+    res.json({
+      challengeId,
+      question: `Security Check: ${a} + ${b} = ?`,
+      issuedAtMs,
+      challengeToken: `${expectedAnswer}.${sig}`,
+    });
+  });
+
   app.post('/api/billing/evc-intent', async (req: Request, res: Response) => {
     const caller = await resolveCallerContext(req);
     if (!caller.uid) {
       res.status(401).json({
-        error: 'Please sign in with a verified email or Google account to start secure EVC Plus checkout.',
+        error: 'Checkout security session could not be verified. Please refresh and try again.',
       });
       return;
     }
 
-    if (isRateLimitedEvc(caller.uid, caller.ipHash)) {
+    const ledger = loadLedger();
+    const now = Date.now();
+    const activeLockMs = getActiveLockoutRemainingMs(
+      ledger,
+      [`user:${caller.uid}`, `ip:${caller.ipHash}`],
+      now
+    );
+    if (activeLockMs > 0) {
+      const hoursLeft = Math.max(1, Math.ceil(activeLockMs / 3600_000));
+      res.status(429).json({
+        error: `Checkout is temporarily locked for ${hoursLeft}h due to repeated invalid attempts. Contact WhatsApp Support (+252 610 999 089) if you need assistance.`,
+      });
+      return;
+    }
+
+    if (isRateLimitedEvc(caller.uid, caller.ipHash, 8, 600_000)) {
       res.status(429).json({ error: 'Too many checkout attempts. Please wait a few minutes and try again.' });
       return;
     }
@@ -737,33 +961,114 @@ async function startServer() {
       return;
     }
 
-    const { plan, senderPhone } = req.body ?? {};
-    if (plan !== 'monthly' && plan !== 'annual') {
-      res.status(400).json({ error: 'Select Monthly ($5.00) or Yearly ($50.00) plan.' });
+    const {
+      plan,
+      senderPhone,
+      challengeId,
+      challengeAnswer,
+      issuedAtMs,
+      challengeToken,
+      companyWebsite,
+    } = req.body ?? {};
+
+    // Honeypot trap against automated bot fillers
+    if (typeof companyWebsite === 'string' && companyWebsite.trim().length > 0) {
+      recordSecurityStrike(ledger, [`user:${caller.uid}`, `ip:${caller.ipHash}`]);
+      saveLedger(ledger);
+      res.status(403).json({ error: 'Automated form activity blocked.' });
       return;
     }
+
+    if (plan !== undefined && plan !== 'monthly') {
+      res.status(400).json({ error: 'Only Monthly Pro ($3.00/mo) is available.' });
+      return;
+    }
+
+    // Verify signed single-use human verification challenge + minimum human timing guard
+    if (
+      typeof challengeId !== 'string' ||
+      typeof challengeToken !== 'string' ||
+      typeof issuedAtMs !== 'number' ||
+      typeof challengeAnswer !== 'number'
+    ) {
+      res.status(400).json({ error: 'Complete the quick security verification math check first.' });
+      return;
+    }
+    if (now - issuedAtMs < 1200) {
+      res.status(400).json({ error: 'Please wait a moment and submit the security check naturally.' });
+      return;
+    }
+    if (now - issuedAtMs > 15 * 60 * 1000) {
+      res.status(410).json({ error: 'Security check expired. Refreshing a new check now.' });
+      return;
+    }
+    if (usedChallengeIds.has(challengeId)) {
+      res.status(409).json({ error: 'Security check already used. Please answer the fresh check.' });
+      return;
+    }
+    for (const [cid, ts] of usedChallengeIds.entries()) {
+      if (now - ts > 1800_000) usedChallengeIds.delete(cid);
+    }
+
+    const [expectedAnsStr = '', chalSig = ''] = challengeToken.split('.');
+    const expectedAns = Number(expectedAnsStr);
+    const expectedChalSig = signHumanChallenge({
+      challengeId,
+      userKey: caller.uid,
+      expectedAnswer: expectedAns,
+      issuedAtMs,
+    });
+    if (!safeTimingEqual(chalSig, expectedChalSig) || Math.round(challengeAnswer) !== expectedAns) {
+      recordSecurityStrike(ledger, [`user:${caller.uid}`], 4, 3600_000);
+      saveLedger(ledger);
+      res.status(400).json({ error: 'Security answer did not match. Please try the updated question.' });
+      return;
+    }
+    usedChallengeIds.set(challengeId, now);
 
     const normalizedSender = normalizeSomaliPhone(String(senderPhone || ''));
     if (!normalizedSender) {
       res.status(400).json({
-        error: 'Enter a valid 12-digit Somali EVC Plus number (for example 061xxxxxxx or 25261xxxxxxx).',
+        error: 'Enter a valid 12-digit Somali EVC Plus number (example: 061xxxxxxx or 25261xxxxxxx).',
+      });
+      return;
+    }
+    if (isReservedPlatformPhone(normalizedSender, EVC_MERCHANT_NUMBER, WHATSAPP_SUPPORT_NUMBER)) {
+      res.status(400).json({
+        error: 'Enter your own personal EVC Plus number, not the platform payment or WhatsApp support number.',
       });
       return;
     }
 
-    const ledger = loadLedger();
+    const phoneLockMs = getActiveLockoutRemainingMs(ledger, [`phone:${normalizedSender}`], now);
+    if (phoneLockMs > 0) {
+      res.status(429).json({
+        error: 'This phone number is temporarily locked due to rejected attempts. Contact WhatsApp Support (+252 610 999 089).',
+      });
+      return;
+    }
+
     const pendingUserRequests = ledger.evcRequests.filter(
       (r) => r.userId === caller.uid && r.status === 'pending'
     ).length;
-    if (pendingUserRequests >= 2) {
+    if (pendingUserRequests >= 1) {
       res.status(429).json({
-        error: 'You already have 2 EVC Plus payments waiting for Owner confirmation. Please wait before submitting another.',
+        error: 'You already have 1 EVC Plus payment waiting for Owner verification. Message WhatsApp +252 610 999 089 for fast activation.',
       });
       return;
     }
 
-    // Invalidate any older unconsumed intents for this user so only 1 session stays active
-    const now = Date.now();
+    const pendingPhoneRequests = ledger.evcRequests.filter(
+      (r) => r.senderPhone === normalizedSender && r.status === 'pending'
+    ).length;
+    if (pendingPhoneRequests >= 1) {
+      res.status(429).json({
+        error: 'This sender phone already has a payment pending verification.',
+      });
+      return;
+    }
+
+    // Invalidate any older unconsumed intents for this user so only 1 vault session stays active
     for (const [key, item] of Object.entries(ledger.evcIntents)) {
       if (item.userId === caller.uid && !item.consumed) {
         item.consumed = true;
@@ -774,9 +1079,10 @@ async function startServer() {
       }
     }
 
-    const amountUsd = getPlanPrice(plan);
+    const amountUsd = getPlanPrice('monthly');
     const intentId = `intent_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
-    const expiresAtMs = now + 8 * 60 * 1000;
+    const paymentTag = generatePaymentTag();
+    const expiresAtMs = now + 10 * 60 * 1000;
     const maskedMerchantPhone = maskMerchantPhone(EVC_MERCHANT_NUMBER);
 
     ledger.evcIntents[intentId] = {
@@ -784,9 +1090,10 @@ async function startServer() {
       userId: caller.uid,
       userEmail: caller.email,
       ipHash: caller.ipHash,
-      plan,
+      plan: 'monthly',
       amountUsd,
       senderPhone: normalizedSender,
+      paymentTag,
       maskedMerchantPhone,
       revealCount: 0,
       consumed: false,
@@ -800,16 +1107,18 @@ async function startServer() {
       intentId,
       userId: caller.uid,
       ipHash: caller.ipHash,
-      plan,
+      plan: 'monthly',
       amountUsd,
       senderPhone: normalizedSender,
+      paymentTag,
       expiresAtMs,
     });
 
     res.json({
       intentId,
       intentToken,
-      plan,
+      paymentTag,
+      plan: 'monthly',
       amountUsd,
       senderPhone: normalizedSender,
       maskedMerchantPhone,
@@ -820,12 +1129,12 @@ async function startServer() {
   app.post('/api/billing/evc-reveal', async (req: Request, res: Response) => {
     const caller = await resolveCallerContext(req);
     if (!caller.uid) {
-      res.status(401).json({ error: 'Verified account sign-in required to reveal checkout details.' });
+      res.status(401).json({ error: 'Checkout security session expired. Please refresh and try again.' });
       return;
     }
 
-    if (isRateLimitedEvc(caller.uid, caller.ipHash, 14, 600_000)) {
-      res.status(429).json({ error: 'Too many security reveal attempts. Please wait a few minutes.' });
+    if (isRateLimitedEvc(caller.uid, caller.ipHash, 12, 600_000)) {
+      res.status(429).json({ error: 'Too many vault unlock attempts. Please wait a few minutes.' });
       return;
     }
 
@@ -835,26 +1144,26 @@ async function startServer() {
       typeof intentToken !== 'string' ||
       acceptedSecurityCheck !== true
     ) {
-      res.status(400).json({ error: 'Complete security confirmation before revealing payment destination.' });
+      res.status(400).json({ error: 'Security verification required before unlocking the EVC payment number.' });
       return;
     }
 
     const ledger = loadLedger();
     const intent = ledger.evcIntents[intentId];
     if (!intent || intent.userId !== caller.uid || (intent.ipHash && intent.ipHash !== caller.ipHash)) {
-      res.status(403).json({ error: 'Checkout session does not match your verified account and network session.' });
+      res.status(403).json({ error: 'Vault session does not match your verified account and network session.' });
       return;
     }
     if (intent.consumed) {
-      res.status(409).json({ error: 'This checkout session has already been used. Start a new payment step.' });
+      res.status(409).json({ error: 'This vault session has already been used. Start a fresh checkout.' });
       return;
     }
     if (Date.now() > intent.expiresAtMs) {
-      res.status(410).json({ error: 'Checkout security session expired. Refresh and verify again.' });
+      res.status(410).json({ error: 'Vault security session expired. Please restart verification.' });
       return;
     }
     if ((intent.revealCount ?? 0) >= 2) {
-      res.status(429).json({ error: 'Reveal limit reached for this session. Restart checkout for a fresh token.' });
+      res.status(429).json({ error: 'Unlock limit reached for this session. Restart for a fresh security token.' });
       return;
     }
 
@@ -865,10 +1174,11 @@ async function startServer() {
       plan: intent.plan,
       amountUsd: intent.amountUsd,
       senderPhone: intent.senderPhone,
+      paymentTag: intent.paymentTag || '',
       expiresAtMs: intent.expiresAtMs,
     });
     if (!safeTimingEqual(intentToken, expectedSig)) {
-      res.status(403).json({ error: 'Invalid checkout security signature.' });
+      res.status(403).json({ error: 'Invalid vault security signature.' });
       return;
     }
 
@@ -890,7 +1200,9 @@ async function startServer() {
     res.json({
       intentId: intent.intentId,
       merchantNumber: EVC_MERCHANT_NUMBER,
+      merchantLocalNumber: formatLocalEvcNumber(EVC_MERCHANT_NUMBER),
       ussdCode: buildEvcUssdCode(EVC_MERCHANT_NUMBER, intent.amountUsd),
+      paymentTag: intent.paymentTag,
       nonce: `${nonce}.${revealSignature}`,
       amountUsd: intent.amountUsd,
       expiresAtMs: intent.expiresAtMs,
@@ -901,56 +1213,68 @@ async function startServer() {
     const caller = await resolveCallerContext(req);
     if (!caller.uid) {
       res.status(401).json({
-        error: 'Please sign in with your verified account before submitting an EVC Plus payment for verification.',
+        error: 'Checkout security session expired. Please refresh and try again.',
       });
       return;
     }
 
-    if (isRateLimitedEvc(caller.uid, caller.ipHash, 8, 600_000)) {
-      res.status(429).json({ error: 'Rate limit exceeded. Please wait before submitting another request.' });
+    if (isRateLimitedEvc(caller.uid, caller.ipHash, 6, 600_000)) {
+      res.status(429).json({ error: 'Rate limit exceeded. Please wait before submitting another receipt.' });
       return;
     }
 
-    const { intentId, intentToken, nonce, transactionRef, userName } = req.body ?? {};
+    const { intentId, intentToken, nonce, transactionRef, userName, confirmedExactAmount } = req.body ?? {};
     if (
       typeof intentId !== 'string' ||
       typeof intentToken !== 'string' ||
-      typeof nonce !== 'string'
+      typeof nonce !== 'string' ||
+      confirmedExactAmount !== true
     ) {
-      res.status(400).json({ error: 'Missing verified checkout session tokens. Complete all steps first.' });
+      res.status(400).json({ error: 'Confirm you sent the exact $3.00 EVC Plus transfer and complete all security steps.' });
+      return;
+    }
+
+    const ledger = loadLedger();
+    const now = Date.now();
+    const lockMs = getActiveLockoutRemainingMs(ledger, [`user:${caller.uid}`, `ip:${caller.ipHash}`], now);
+    if (lockMs > 0) {
+      res.status(429).json({
+        error: 'Checkout temporarily locked due to repeated invalid attempts. Contact WhatsApp Support (+252 610 999 089).',
+      });
       return;
     }
 
     const cleanRef = normalizeTransactionRef(String(transactionRef || ''));
     if (!isValidTransactionRef(cleanRef)) {
+      recordSecurityStrike(ledger, [`user:${caller.uid}`, `ip:${caller.ipHash}`], 4, 24 * 3600_000);
+      saveLedger(ledger);
       res.status(400).json({
-        error: 'Enter the exact official EVC Plus SMS confirmation code (at least 6 characters with 4+ digits, no dummy sequences).',
+        error: 'Invalid EVC SMS receipt code. Enter the real code from Hormuud SMS (no test, fake, or repeated characters).',
       });
       return;
     }
 
-    const ledger = loadLedger();
     const pendingUserRequests = ledger.evcRequests.filter(
       (r) => r.userId === caller.uid && r.status === 'pending'
     ).length;
-    if (pendingUserRequests >= 2) {
+    if (pendingUserRequests >= 1) {
       res.status(429).json({
-        error: 'Maximum of 2 pending EVC Plus requests reached. Please wait for Owner confirmation.',
+        error: 'You already have 1 EVC Plus payment waiting for verification. Need fast help? Message WhatsApp +252 610 999 089.',
       });
       return;
     }
 
     const intent = ledger.evcIntents[intentId];
     if (!intent || intent.userId !== caller.uid || (intent.ipHash && intent.ipHash !== caller.ipHash)) {
-      res.status(403).json({ error: 'Verified checkout session not found for this account and network session.' });
+      res.status(403).json({ error: 'Verified vault session not found for this account and network session.' });
       return;
     }
     if (intent.consumed) {
       res.status(409).json({ error: 'This payment session was already submitted.' });
       return;
     }
-    if (Date.now() > intent.expiresAtMs) {
-      res.status(410).json({ error: 'Checkout session expired. Please restart the secure steps.' });
+    if (now > intent.expiresAtMs) {
+      res.status(410).json({ error: 'Vault session expired. Please restart verification.' });
       return;
     }
 
@@ -961,6 +1285,7 @@ async function startServer() {
       plan: intent.plan,
       amountUsd: intent.amountUsd,
       senderPhone: intent.senderPhone,
+      paymentTag: intent.paymentTag || '',
       expiresAtMs: intent.expiresAtMs,
     });
     const [submittedNonce, submittedRevealSig = ''] = nonce.split('.');
@@ -983,24 +1308,45 @@ async function startServer() {
       !expectedRevealSig ||
       !safeTimingEqual(submittedRevealSig, expectedRevealSig)
     ) {
-      res.status(403).json({ error: 'Security token mismatch. Complete Step 3 and Step 4 cleanly before submission.' });
+      res.status(403).json({ error: 'Security token mismatch. Please restart verification cleanly.' });
       return;
     }
 
+    // Global deduplication across full ref AND core digit sequence (>= 6 digits)
+    const cleanDigits = extractCoreReceiptDigits(cleanRef);
     const duplicateRef =
-      ledger.evcRequests.some(
-        (r) => r.status !== 'rejected' && normalizeTransactionRef(r.transactionRef) === cleanRef
-      ) ||
+      ledger.evcRequests.some((r) => {
+        if (r.status === 'rejected') return false;
+        const normExisting = normalizeTransactionRef(r.transactionRef);
+        const existingDigits = extractCoreReceiptDigits(r.transactionRef);
+        return (
+          normExisting === cleanRef ||
+          (cleanDigits.length >= 6 && existingDigits.length >= 6 && cleanDigits === existingDigits)
+        );
+      }) ||
       ledger.transactions.some((t) => {
         const normalizedExt = normalizeTransactionRef(t.externalRef);
-        return normalizedExt === cleanRef || normalizedExt.includes(`(${cleanRef})`);
+        const extDigits = extractCoreReceiptDigits(t.externalRef);
+        return (
+          normalizedExt === cleanRef ||
+          normalizedExt.includes(`(${cleanRef})`) ||
+          (cleanDigits.length >= 6 && extDigits.includes(cleanDigits))
+        );
       });
+
     if (duplicateRef) {
+      recordSecurityStrike(ledger, [`user:${caller.uid}`, `phone:${intent.senderPhone}`], 3, 24 * 3600_000);
+      saveLedger(ledger);
       res.status(409).json({
-        error: 'This EVC transaction reference has already been submitted. Each SMS receipt can only be used once.',
+        error: 'This EVC transaction reference has already been used. Each official Hormuud SMS receipt works once only.',
       });
       return;
     }
+
+    const priorRejections = ledger.evcRequests.filter(
+      (r) => (r.userId === caller.uid || r.senderPhone === intent.senderPhone) && r.status === 'rejected'
+    ).length;
+    const strikeCount = getStrikeCount(ledger, [`user:${caller.uid}`, `phone:${intent.senderPhone}`], now);
 
     const nowIso = new Date().toISOString();
     intent.consumed = true;
@@ -1011,18 +1357,27 @@ async function startServer() {
         .replace(/[\r\n\t<>]/g, ' ')
         .trim()
         .slice(0, 80) || 'Learner';
+    const riskLevel: 'trusted' | 'review' | 'flagged' =
+      priorRejections >= 1 || strikeCount >= 1
+        ? 'flagged'
+        : cleanUserName.length >= 3
+        ? 'trusted'
+        : 'review';
 
     const requestRecord: EvcPaymentRequest = {
       id: `evc_req_${crypto.randomUUID().slice(0, 12)}`,
       userId: caller.uid,
       userEmail: caller.email,
       userName: cleanUserName,
-      plan: intent.plan,
+      plan: 'monthly',
       amountUsd: intent.amountUsd,
       senderPhone: intent.senderPhone,
       transactionRef: cleanRef,
+      paymentTag: intent.paymentTag,
       merchantNumber: maskMerchantPhone(EVC_MERCHANT_NUMBER),
       status: 'pending',
+      riskLevel,
+      priorRejections,
       createdAtIso: nowIso,
       updatedAtIso: nowIso,
     };
@@ -1036,14 +1391,19 @@ async function startServer() {
     res.json({
       submitted: true,
       request: requestRecord,
-      message: `Submitted $${intent.amountUsd.toFixed(2)} EVC Plus verification (Ref: ${cleanRef}). Owner confirmation activates Pro once verified.`,
+      message: `Submitted $${intent.amountUsd.toFixed(2)} EVC Plus verification (Tag: ${intent.paymentTag} · Ref: ${cleanRef}). Owner confirmation activates Pro once verified.`,
     });
   });
 
   app.get('/api/billing/evc-requests', async (req: Request, res: Response) => {
+    const ipHash = getClientIpHash(req);
+    if (checkSlidingRateLimit(billingIpTimestamps, `reqlist:${ipHash}`, 40, 60_000)) {
+      res.status(429).json({ error: 'Too many requests.' });
+      return;
+    }
     const caller = await resolveCallerContext(req);
     if (!caller.uid) {
-      res.json({ requests: [] });
+      res.status(401).json({ error: 'Session verification required.', requests: [] });
       return;
     }
     const ledger = loadLedger();
@@ -1061,7 +1421,7 @@ async function startServer() {
     const caller = await resolveCallerContext(req);
     if (!caller.uid) {
       res.status(401).json({
-        error: 'Please sign in with your verified Google account before activating or verifying a subscription.',
+        error: 'Session verification required before verifying a purchase.',
       });
       return;
     }
@@ -1364,7 +1724,7 @@ async function startServer() {
   app.post('/api/billing/restore', async (req: Request, res: Response) => {
     const caller = await resolveCallerContext(req);
     if (!caller.uid) {
-      res.status(401).json({ error: 'Sign in with Google to restore verified purchases.' });
+      res.status(401).json({ error: 'Could not verify your learner session to restore purchases.' });
       return;
     }
 
@@ -1529,33 +1889,45 @@ async function startServer() {
   // ---------------------------------------------------------------------------
   app.post('/api/certificates/register', async (req: Request, res: Response) => {
     const caller = await resolveCallerContext(req);
+    if (!caller.uid) {
+      res.status(401).json({ error: 'Learner session verification required to register a certificate.' });
+      return;
+    }
     const cert = req.body ?? {};
     if (
-      typeof cert.certId !== 'string' ||
+      !isSafeCertificateId(cert.certId) ||
       typeof cert.studentName !== 'string' ||
+      cert.studentName.trim().length < 2 ||
       !validateLanguage(cert.language) ||
       !validateCefr(cert.cefrLevel) ||
       typeof cert.finalScore !== 'number' ||
-      cert.finalScore < 70
+      cert.finalScore < 70 ||
+      cert.finalScore > 100
     ) {
       res.status(400).json({ error: 'Invalid certificate payload.' });
       return;
     }
+    const safeCertId = cert.certId.trim();
     const ledger = loadLedger();
-    ledger.certificates[cert.certId] = {
-      certId: cert.certId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128),
-      userId: caller.uid ?? String(cert.userId || 'local_student').slice(0, 128),
-      studentName: cert.studentName.trim().slice(0, 120),
+    const existing = ledger.certificates[safeCertId];
+    if (existing && existing.userId !== caller.uid && !caller.isAdmin) {
+      res.status(403).json({ error: 'Certificate ID belongs to another learner account.' });
+      return;
+    }
+    ledger.certificates[safeCertId] = {
+      certId: safeCertId,
+      userId: caller.uid,
+      studentName: cert.studentName.replace(/[\r\n\t<>]/g, ' ').trim().slice(0, 120),
       language: cert.language,
       cefrLevel: cert.cefrLevel,
       finalScore: Math.round(cert.finalScore),
       issuer: 'LinguaMaster Online Academy',
       accredited: false,
-      revoked: false,
+      revoked: existing?.revoked ?? false,
       issuedAtIso: new Date().toISOString(),
     };
     saveLedger(ledger);
-    res.json({ registered: true, certificate: ledger.certificates[cert.certId] });
+    res.json({ registered: true, certificate: ledger.certificates[safeCertId] });
   });
 
   app.get('/api/certificates/:certId', (req: Request, res: Response) => {
@@ -1579,6 +1951,106 @@ async function startServer() {
       ? ledger.catalogLessons
       : ledger.catalogLessons.filter((l) => l.active);
     res.json({ lessons });
+  });
+
+  // ---------------------------------------------------------------------------
+  // Beginner 10-Step Progression & Unlock Persistence
+  // ---------------------------------------------------------------------------
+  app.get('/api/progress/beginner', async (req: Request, res: Response) => {
+    const caller = await resolveCallerContext(req);
+    if (!caller.uid) {
+      res.status(401).json({ error: 'Learner session verification required.' });
+      return;
+    }
+    res.json({ progress: getLearnerBeginnerProgress(caller.uid) });
+  });
+
+  app.post('/api/progress/beginner', async (req: Request, res: Response) => {
+    const caller = await resolveCallerContext(req);
+    if (!caller.uid) {
+      res.status(401).json({ error: 'Learner session verification required.' });
+      return;
+    }
+    const { lessonId, quizScore } = req.body ?? {};
+    if (
+      typeof lessonId !== 'string' ||
+      !/^step_([1-9]|10)_[1-9]$/.test(lessonId.trim()) ||
+      typeof quizScore !== 'number' ||
+      Number.isNaN(quizScore)
+    ) {
+      res.status(400).json({ error: 'Invalid lesson progress payload.' });
+      return;
+    }
+    const record = saveLearnerBeginnerProgress(caller.uid, lessonId.trim(), quizScore);
+    res.json({ ok: true, record });
+  });
+
+  // ---------------------------------------------------------------------------
+  // Owner Passcode Authentication (No Email/Google Login Required)
+  // ---------------------------------------------------------------------------
+  app.get('/api/admin/auth/status', (_req: Request, res: Response) => {
+    const envConfigured = Boolean(process.env.OWNER_PASSCODE?.trim());
+    const claimed = Boolean(loadLedger().ownerPasscodeHash);
+    res.json({
+      envConfigured,
+      claimed,
+      readyForLogin: envConfigured || claimed,
+    });
+  });
+
+  app.post('/api/admin/auth/claim', (req: Request, res: Response) => {
+    const ipHash = getClientIpHash(req);
+    if (checkSlidingRateLimit(billingIpTimestamps, `owner_claim:${ipHash}`, 8, 600_000)) {
+      res.status(429).json({ error: 'Too many setup attempts. Please wait a moment.' });
+      return;
+    }
+    if (process.env.OWNER_PASSCODE?.trim()) {
+      res.status(409).json({ error: 'Owner passcode is already configured via environment secret.' });
+      return;
+    }
+    const ledger = loadLedger();
+    if (ledger.ownerPasscodeHash) {
+      res.status(409).json({ error: 'Owner passcode has already been claimed on this server.' });
+      return;
+    }
+    const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode.trim() : '';
+    if (passcode.length < 8 || passcode.length > 128) {
+      res.status(400).json({ error: 'Choose an Owner passcode between 8 and 128 characters.' });
+      return;
+    }
+    ledger.ownerPasscodeHash = hashOwnerPasscode(passcode);
+    saveLedger(ledger);
+    res.json({ ownerToken: signOwnerSessionToken(Date.now()) });
+  });
+
+  app.post('/api/admin/auth/login', (req: Request, res: Response) => {
+    const ipHash = getClientIpHash(req);
+    if (checkSlidingRateLimit(billingIpTimestamps, `owner_login:${ipHash}`, 10, 600_000)) {
+      res.status(429).json({ error: 'Too many passcode attempts. Please wait a few minutes.' });
+      return;
+    }
+    const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode.trim() : '';
+    if (!passcode) {
+      res.status(400).json({ error: 'Enter your Owner passcode.' });
+      return;
+    }
+    const envPass = process.env.OWNER_PASSCODE?.trim();
+    const ledger = loadLedger();
+    if (!envPass && !ledger.ownerPasscodeHash) {
+      res.status(409).json({
+        needsClaim: true,
+        error: 'Set your initial Owner passcode first.',
+      });
+      return;
+    }
+    const valid = envPass
+      ? safeTimingEqual(passcode, envPass)
+      : Boolean(ledger.ownerPasscodeHash && verifyOwnerPasscode(passcode, ledger.ownerPasscodeHash));
+    if (!valid) {
+      res.status(401).json({ error: 'Incorrect Owner passcode.' });
+      return;
+    }
+    res.json({ ownerToken: signOwnerSessionToken(Date.now()) });
   });
 
   // ---------------------------------------------------------------------------
@@ -1608,6 +2080,7 @@ async function startServer() {
       pricing: ledger.pricing,
       providers: getProviderAvailability(),
       evcMerchantNumber: EVC_MERCHANT_NUMBER,
+      whatsappSupportPhone: WHATSAPP_SUPPORT_NUMBER,
       totalRegisteredUsers: totalUsersCount,
       activeProSubscribers: activeProUsersCount,
       freeUsersCount: Math.max(0, totalUsersCount - activeProUsersCount),
@@ -1661,6 +2134,7 @@ async function startServer() {
     reqItem.updatedAtIso = nowIso;
 
     if (decision === 'approved') {
+      clearSecurityStrikes(ledger, [`user:${reqItem.userId}`, `phone:${reqItem.senderPhone}`]);
       ledger.entitlements[reqItem.userId] = {
         userId: reqItem.userId,
         email: reqItem.userEmail,
@@ -1684,6 +2158,14 @@ async function startServer() {
         createdAtIso: nowIso,
         updatedAtIso: nowIso,
       });
+    } else {
+      // Strike both the account and sender phone on rejected/fake submissions (2 strikes = 24h lock)
+      recordSecurityStrike(
+        ledger,
+        [`user:${reqItem.userId}`, `phone:${reqItem.senderPhone}`],
+        2,
+        24 * 3600_000
+      );
     }
 
     saveLedger(ledger);
@@ -1752,6 +2234,7 @@ async function startServer() {
     const ledger = loadLedger();
     ledger.catalogLessons = ledger.catalogLessons.filter((l) => l.lessonId !== lessonId);
     saveLedger(ledger);
+    void deleteCatalogLessonFromSupabase(lessonId);
     res.json({ deleted: true, lessonId });
   });
 
@@ -2367,7 +2850,13 @@ Avoid repeating already mastered words: ${avoidList}`,
   app.post('/api/ai/tts', async (req: Request, res: Response) => {
     const ai = getAiClient();
     if (!ai) {
-      res.status(503).json({ error: 'GEMINI_API_KEY not configured for cloud TTS.' });
+      res.status(503).json({ error: 'Speech service is not configured.' });
+      return;
+    }
+
+    const caller = await resolveCallerContext(req);
+    if (checkSlidingRateLimit(billingIpTimestamps, `tts:${caller.quotaKey}`, 45, 600_000)) {
+      res.status(429).json({ error: 'Too many audio playback requests. Please wait a moment.' });
       return;
     }
 
@@ -2388,7 +2877,7 @@ Avoid repeating already mastered words: ${avoidList}`,
                 {
                   text: text.trim(),
                   speechMetadata: {
-                    style: 'Clear, natural American English language coach',
+                    style: 'Clear, natural American English instructor',
                   },
                 },
               ],
@@ -2421,7 +2910,13 @@ Avoid repeating already mastered words: ${avoidList}`,
   app.post('/api/ai/transcribe', async (req: Request, res: Response) => {
     const ai = getAiClient();
     if (!ai) {
-      res.status(503).json({ error: 'GEMINI_API_KEY not configured for cloud speech transcription.' });
+      res.status(503).json({ error: 'Speech transcription service is not configured.' });
+      return;
+    }
+
+    const caller = await resolveCallerContext(req);
+    if (checkSlidingRateLimit(billingIpTimestamps, `transcribe:${caller.quotaKey}`, 30, 600_000)) {
+      res.status(429).json({ error: 'Too many transcription requests. Please wait a moment.' });
       return;
     }
 
@@ -2429,9 +2924,10 @@ Avoid repeating already mastered words: ${avoidList}`,
     if (
       typeof audioBase64 !== 'string' ||
       audioBase64.length === 0 ||
-      typeof mimeType !== 'string'
+      audioBase64.length > 2_500_000 ||
+      !isAllowedAudioMimeType(mimeType)
     ) {
-      res.status(400).json({ error: 'Invalid audio payload.' });
+      res.status(400).json({ error: 'Invalid or oversized audio payload.' });
       return;
     }
 
@@ -2474,7 +2970,7 @@ Avoid repeating already mastered words: ${avoidList}`,
     app.get('*', (req: Request, res: Response) => {
       const indexHtml = path.join(distDir, 'index.html');
       if (fs.existsSync(indexHtml)) {
-        const defaultOrigin = 'https://ais-pre-efgdlaklqmpvppctwh63kt-475999496919.europe-west3.run.app';
+        const defaultOrigin = 'https://ais-pre-2mxymef7cudhhn7nwmobmd-93098090196.europe-west2.run.app';
         const configuredOrigin = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
         const reqHost = req.get('host');
         const reqOrigin = reqHost ? `${req.protocol}://${reqHost}` : '';
@@ -2489,6 +2985,8 @@ Avoid repeating already mastered words: ${avoidList}`,
       }
     });
   }
+
+  await initializeLedgerStore();
 
   const httpServer = http.createServer(app);
   setupLanguageRoomSockets(httpServer);

@@ -235,9 +235,20 @@ function safeParse<T>(raw: string | null, fallback: T): T {
   }
 }
 
+export function createPersistentLearnerUid(): string {
+  try {
+    if (typeof globalThis.crypto?.randomUUID === 'function') {
+      return `lm_${globalThis.crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
+    }
+  } catch {
+    // fallback below
+  }
+  return `lm_${Math.random().toString(36).slice(2, 12)}${Date.now().toString(36)}`;
+}
+
 export function createDefaultGuestProfile(): StudentProfile {
   return {
-    uid: 'guest_learner',
+    uid: createPersistentLearnerUid(),
     fullName: 'Learner',
     email: '',
     targetLanguage: 'english',
@@ -264,8 +275,12 @@ export function createDefaultGuestProfile(): StudentProfile {
 
 export function normalizeStoredProfile(raw: StudentProfile | null): StudentProfile | null {
   if (!raw) return null;
+  const validUid = /^lm_[a-zA-Z0-9_-]{8,48}$/.test(String(raw.uid ?? ''))
+    ? raw.uid
+    : createPersistentLearnerUid();
   return {
     ...raw,
+    uid: validUid,
     targetLanguage: 'english',
     selectedTrack: raw.selectedTrack ?? 'beginner',
     placementCompleted: true,

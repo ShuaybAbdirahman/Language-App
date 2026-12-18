@@ -64,9 +64,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [error, setError] = useState('');
   const [actionMsg, setActionMsg] = useState('');
 
-  // Pricing form ($5 / $50 defaults)
-  const [monthlyPrice, setMonthlyPrice] = useState('5.00');
-  const [annualPrice, setAnnualPrice] = useState('50.00');
+  // Pricing form ($3.00 monthly Pro default)
+  const [monthlyPrice, setMonthlyPrice] = useState('3.00');
+  const [annualPrice, setAnnualPrice] = useState('36.00');
   const [lifetimePrice, setLifetimePrice] = useState('120.00');
   const [freeQuota, setFreeQuota] = useState('10');
   const [proQuota, setProQuota] = useState('250');
@@ -75,7 +75,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [grantUid, setGrantUid] = useState('');
   const [grantEmail, setGrantEmail] = useState('');
   const [grantPlan, setGrantPlan] = useState<'monthly' | 'annual' | 'lifetime'>('monthly');
-  const [grantAmount, setGrantAmount] = useState('5');
+  const [grantAmount, setGrantAmount] = useState('3.00');
 
   // Announcement form
   const [annTitle, setAnnTitle] = useState('');
@@ -405,7 +405,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             Owner Studio · {adminEmail}
           </h2>
           <p className="text-xs sm:text-sm font-medium text-slate-200 mt-1">
-            Publish interactive English Academy &amp; Roadmap stages, verify EVC Plus ({evcMerchantDisplay}) requests, and configure $5 / $50 pricing anytime.
+            Publish English Academy lessons, verify EVC Plus ({evcMerchantDisplay}) requests, support learners via WhatsApp (+252 610 999 089), and manage $3.00/mo Pro pricing.
           </p>
         </div>
         <button
@@ -454,7 +454,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 key={reqItem.id}
                 className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-4 flex flex-col md:flex-row md:items-center justify-between gap-3"
               >
-                <div className="space-y-0.5">
+                <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-extrabold text-slate-900 dark:text-white">
                       {reqItem.userName} ({reqItem.userEmail || reqItem.userId.slice(0, 10)})
@@ -462,10 +462,29 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     <span className="font-mono-nums text-xs font-extrabold text-emerald-600 dark:text-emerald-400">
                       ${reqItem.amountUsd.toFixed(2)} · {reqItem.plan.toUpperCase()}
                     </span>
+                    {reqItem.paymentTag && (
+                      <span className="font-mono text-[11px] font-extrabold text-blue-700 dark:text-sky-300 bg-blue-500/10 px-2 py-0.5 rounded-md">
+                        {reqItem.paymentTag}
+                      </span>
+                    )}
+                    {reqItem.riskLevel && (
+                      <span
+                        className={`text-[11px] font-extrabold uppercase px-2 py-0.5 rounded-md ${
+                          reqItem.riskLevel === 'flagged'
+                            ? 'bg-red-500/15 text-red-600 dark:text-rose-400'
+                            : reqItem.riskLevel === 'review'
+                            ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                            : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                        }`}
+                      >
+                        {reqItem.riskLevel}
+                        {reqItem.priorRejections ? ` (${reqItem.priorRejections} prior fails)` : ''}
+                      </span>
+                    )}
                   </div>
                   <div className="text-xs text-slate-600 dark:text-slate-400">
-                    Sender: <span className="font-mono-nums font-bold">{reqItem.senderPhone}</span> · Ref:{' '}
-                    <span className="font-mono-nums">{reqItem.transactionRef}</span> · Status:{' '}
+                    Sender: <span className="font-mono-nums font-bold">{reqItem.senderPhone}</span> · SMS Ref:{' '}
+                    <span className="font-mono-nums font-bold">{reqItem.transactionRef}</span> · Status:{' '}
                     <span className="font-bold uppercase">{reqItem.status}</span>
                   </div>
                 </div>
@@ -566,7 +585,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-sm font-bold"
               >
                 <option value="free">Free for Everyone</option>
-                <option value="pro">Pro ($5/$50)</option>
+                <option value="pro">Pro ($3.00/mo)</option>
               </select>
             </div>
           </div>
@@ -615,7 +634,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               type="text"
               value={catExampleSomali}
               onChange={(e) => setCatExampleSomali(e.target.value)}
-              placeholder="Short Somali Phrase Meaning"
+              placeholder="Simple Phrase Meaning"
               className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-sm"
             />
           </div>
@@ -632,7 +651,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               type="text"
               value={catVocabMeaning}
               onChange={(e) => setCatVocabMeaning(e.target.value)}
-              placeholder="Word Somali Meaning"
+              placeholder="Simple Word Meaning"
               className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs"
             />
             <input
@@ -796,7 +815,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           <div className="flex items-center gap-2">
             <Sliders className="w-4 h-4 text-blue-500" />
             <h3 className="font-display font-extrabold text-base text-slate-900 dark:text-white">
-              Configurable Pricing ($5 / $50) &amp; AI Quotas
+              Configurable Pricing ($3.00/mo Pro) &amp; Quotas
             </h3>
           </div>
           <div className="grid grid-cols-3 gap-3">
@@ -891,8 +910,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               onChange={(e) => setGrantPlan(e.target.value as 'monthly' | 'annual' | 'lifetime')}
               className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-sm"
             >
-              <option value="monthly">Monthly Pro ($5)</option>
-              <option value="annual">Yearly Pro ($50)</option>
+              <option value="monthly">Monthly Pro ($3.00)</option>
               <option value="lifetime">Lifetime Grant</option>
             </select>
             <input

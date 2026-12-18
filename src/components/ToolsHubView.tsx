@@ -256,7 +256,7 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
               {wotdEn.partOfSpeech} · {wotdEn.phonetic}
             </div>
             <div className="text-sm font-extrabold text-amber-300">
-              Somali: {wotdEn.somaliMeaning}
+              Meaning: {wotdEn.englishGloss || wotdEn.somaliMeaning}
             </div>
             <p className="text-xs text-slate-100 pt-2 border-t border-white/15">
               {wotdEn.exampleSentence}
@@ -268,7 +268,7 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
               type="text"
               value={dictSearch}
               onChange={(e) => setDictSearch(e.target.value)}
-              placeholder="Search English words or Somali meaning..."
+              placeholder="Search English words or meanings..."
               className="w-full min-h-[44px] rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 px-3.5 text-sm font-medium"
             />
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -294,7 +294,7 @@ export const ToolsHubView: React.FC<ToolsHubViewProps> = ({
                     {item.partOfSpeech} · {item.phonetic} · {item.cefrLevel}
                   </div>
                   <div className="text-xs font-extrabold text-amber-600 dark:text-amber-300">
-                    Somali: {item.somaliMeaning}
+                    Meaning: {item.somaliMeaning}
                   </div>
                   <p className="text-xs text-slate-700 dark:text-slate-300">{item.exampleSentence}</p>
                 </div>

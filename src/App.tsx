@@ -5,42 +5,31 @@ import {
   Crown,
   GraduationCap,
   Home,
-  KeyRound,
   Moon,
   ShieldCheck,
   Sun,
-  UserCheck,
 } from 'lucide-react';
-import type { User } from 'firebase/auth';
+import { BEGINNER_PASS_SCORE } from './data/beginnerSteps';
 import { ALL_LESSONS } from './data/curriculum';
 import { AcademyView } from './components/AcademyView';
 import { AdminDashboardView } from './components/AdminDashboardView';
-import { AuthAccountModal } from './components/AuthAccountModal';
 import { DashboardView, type AppNavTab } from './components/DashboardView';
 import { MembershipProView } from './components/MembershipProView';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { OwnerAccessModal } from './components/OwnerAccessModal';
 import {
+  clearOwnerSessionToken,
+  fetchBeginnerProgressFromServer,
   fetchBillingConfig,
   fetchPublicCatalogLessons,
+  saveBeginnerProgressToServer,
+  setClientLearnerId,
 } from './services/billingService';
-import {
-  isVerifiedOwnerUser,
-  OWNER_EMAIL,
-  signInWithGoogle,
-  signOutUser,
-  subscribeAuth,
-  testFirestoreConnection,
-} from './services/firebase';
 import {
   createAutostartDemoState,
   createDefaultGuestProfile,
   loadLocalWorkspaceState,
-  loadUserFromFirestore,
   saveLocalWorkspaceState,
-  syncLeaderboardToFirestore,
-  syncLessonProgressToFirestore,
-  syncProfileToFirestore,
-  syncVocabProgressToFirestore,
   type LocalWorkspaceState,
 } from './services/storageService';
 import type {
@@ -56,6 +45,7 @@ import type {
   SubscriptionTier,
   VocabItem,
   VocabProgressRecord,
+  ZeroToA1Lesson,
 } from './types/lingua';
 import {
   computeDashboardStats,
@@ -89,9 +79,7 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<AppNavTab>('home');
   const [selectedLessonId, setSelectedLessonId] = useState<string | null>(null);
-  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
-  const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [authBannerError, setAuthBannerError] = useState('');
+  const [ownerModalOpen, setOwnerModalOpen] = useState(false);
 
   // Server billing & Owner state
   const [providers, setProviders] = useState<ProviderAvailability>(DEFAULT_PROVIDERS);
@@ -101,6 +89,8 @@ export default function App() {
   const profile: StudentProfile = workspace.profile ?? createDefaultGuestProfile();
   const selectedTrack: CourseTrack = profile.selectedTrack ?? 'beginner';
   const theme = profile.theme ?? 'dark';
+
+  setClientLearnerId(profile.uid);
 
   const mergedLessons = useMemo(
     () => mergeCurriculumLessons(ALL_LESSONS, catalogLessons),
@@ -136,116 +126,67 @@ export default function App() {
     }
   };
 
-  const refreshServerBillingState = async (userOverride?: User | null) => {
-    const currentUser = userOverride !== undefined ? userOverride : firebaseUser;
-    const verifiedOwner = isVerifiedOwnerUser(currentUser);
+  const refreshServerBillingState = async () => {
     try {
       const cfg = await fetchBillingConfig();
       setProviders(cfg.providers);
-      setIsAdmin(Boolean(cfg.caller.isAdmin) || verifiedOwner);
+      setIsAdmin(Boolean(cfg.caller.isAdmin));
       setWorkspace((prev) => ({
         ...prev,
         pricingConfig: cfg.pricing ?? prev.pricingConfig,
         profile:
-          prev.profile && (cfg.caller.authenticated || verifiedOwner)
+          prev.profile && cfg.caller.authenticated
             ? {
                 ...prev.profile,
-                subscriptionTier: verifiedOwner ? 'pro' : cfg.caller.tier,
-                subscriptionPlan: verifiedOwner ? 'lifetime' : cfg.caller.plan,
-                subscriptionStatus: verifiedOwner ? 'active' : cfg.caller.status,
+                subscriptionTier: cfg.caller.tier,
+                subscriptionPlan: cfg.caller.plan,
+                subscriptionStatus: cfg.caller.status,
               }
             : prev.profile,
       }));
     } catch {
-      if (verifiedOwner) {
-        setIsAdmin(true);
-        setWorkspace((prev) => ({
-          ...prev,
-          profile: prev.profile
-            ? {
-                ...prev.profile,
-                subscriptionTier: 'pro',
-                subscriptionPlan: 'lifetime',
-                subscriptionStatus: 'active',
-              }
-            : prev.profile,
-        }));
-      }
+      // Offline fallback preserves local workspace state
     }
   };
 
   useEffect(() => {
-    testFirestoreConnection();
+    setClientLearnerId(profile.uid);
     refreshServerBillingState();
     refreshCatalogLessons();
 
-    const unsubAuth = subscribeAuth(async (user) => {
-      setFirebaseUser(user);
-      if (user) {
-        try {
-          const remote = await loadUserFromFirestore(user.uid);
-          if (remote?.profile) {
-            setWorkspace((prev) => ({
-              ...prev,
-              profile: {
-                ...remote.profile!,
-                placementCompleted: true,
-              },
-              lessonProgress: { ...prev.lessonProgress, ...(remote.lessonProgress ?? {}) },
-              vocabProgress: { ...prev.vocabProgress, ...(remote.vocabProgress ?? {}) },
-            }));
-          } else if (workspace.profile) {
-            await syncProfileToFirestore(user.uid, {
-              ...workspace.profile,
-              email: user.email || workspace.profile.email,
-            });
+    fetchBeginnerProgressFromServer()
+      .then((serverProgress) => {
+        const entries = Object.entries(serverProgress);
+        if (entries.length === 0) return;
+        setWorkspace((prev) => {
+          const merged = { ...prev.lessonProgress };
+          for (const [lessonId, remote] of entries) {
+            const local = merged[lessonId];
+            const bestScore = Math.max(remote.quizScore ?? 0, local?.quizScore ?? 0);
+            merged[lessonId] = {
+              lessonId,
+              language: 'english',
+              cefrLevel: 'A1',
+              completed: Boolean(remote.completed || local?.completed),
+              quizScore: bestScore,
+              writingScore: local?.writingScore ?? 0,
+              writingSubmission: local?.writingSubmission ?? '',
+              aiFeedback: local?.aiFeedback ?? '',
+              offlineSaved: Boolean(local?.offlineSaved),
+              updatedAtIso: remote.updatedAtIso || local?.updatedAtIso || new Date().toISOString(),
+            };
           }
-          await refreshServerBillingState(user);
-          await refreshCatalogLessons();
-        } catch {
-          // Local workspace remains active
-        }
-      } else {
-        setIsAdmin(false);
-        refreshServerBillingState(null);
-      }
-    });
-
-    return () => {
-      unsubAuth();
-    };
+          return { ...prev, lessonProgress: merged };
+        });
+      })
+      .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const handleSignInGoogle = async () => {
-    setAuthBannerError('');
-    try {
-      const user = await signInWithGoogle();
-      if (workspace.profile) {
-        await syncProfileToFirestore(user.uid, {
-          ...workspace.profile,
-          email: user.email || workspace.profile.email,
-        });
-      }
-      await refreshServerBillingState(user);
-    } catch (err) {
-      setAuthBannerError(err instanceof Error ? err.message : 'Google Sign-In could not complete.');
-      throw err;
-    }
-  };
-
-  const handleSignOut = async () => {
-    await signOutUser();
-    setIsAdmin(false);
-  };
 
   const handleUpdatePreferences = (patch: Partial<StudentProfile>) => {
     setWorkspace((prev) => {
       const base = prev.profile ?? createDefaultGuestProfile();
       const updated: StudentProfile = { ...base, ...patch };
-      if (firebaseUser) {
-        syncProfileToFirestore(firebaseUser.uid, updated).catch(() => {});
-      }
       return { ...prev, profile: updated };
     });
   };
@@ -256,6 +197,47 @@ export default function App() {
       setSelectedLessonId(null);
       setActiveTab('learn');
     }
+  };
+
+  const handleCompleteBeginnerLesson = (lesson: ZeroToA1Lesson, quizScore: number) => {
+    const existing = workspace.lessonProgress[lesson.id];
+    const passed = quizScore >= BEGINNER_PASS_SCORE;
+    const wasAlreadyPassed = Boolean(existing?.completed && existing.quizScore >= BEGINNER_PASS_SCORE);
+
+    const updatedRecord: LessonProgressRecord = {
+      lessonId: lesson.id,
+      language: 'english',
+      cefrLevel: 'A1',
+      completed: passed || Boolean(existing?.completed),
+      quizScore: Math.max(quizScore, existing?.quizScore ?? 0),
+      writingScore: existing?.writingScore ?? 0,
+      writingSubmission: existing?.writingSubmission ?? '',
+      aiFeedback: existing?.aiFeedback ?? '',
+      offlineSaved: Boolean(existing?.offlineSaved),
+      updatedAtIso: new Date().toISOString(),
+    };
+
+    const nextLessons = { ...workspace.lessonProgress, [lesson.id]: updatedRecord };
+    saveBeginnerProgressToServer(lesson.id, quizScore).catch(() => {});
+
+    setWorkspace((prev) => {
+      const base = prev.profile ?? createDefaultGuestProfile();
+      const xpGain = passed && !wasAlreadyPassed ? lesson.xp_reward : 0;
+      const completedBeginnerCount = Object.values(nextLessons).filter(
+        (rec) => rec.lessonId.startsWith('step_') && rec.completed && rec.quizScore >= BEGINNER_PASS_SCORE
+      ).length;
+      const stats = computeDashboardStats(mergedLessons, nextLessons, prev.vocabProgress);
+      const nextProfile: StudentProfile = {
+        ...base,
+        lessonsCompletedCount: Math.max(stats.completedLessonsCount, completedBeginnerCount),
+        xpPoints: clampXpIncrement(base.xpPoints ?? 0, xpGain),
+      };
+      return {
+        ...prev,
+        profile: nextProfile,
+        lessonProgress: nextLessons,
+      };
+    });
   };
 
   const handleCompleteExam = (lesson: LessonModule, quizScore: number) => {
@@ -285,14 +267,7 @@ export default function App() {
           reviewCount: (cur?.reviewCount ?? 0) + 1,
           updatedAtIso: new Date().toISOString(),
         };
-        if (firebaseUser) {
-          syncVocabProgressToFirestore(firebaseUser.uid, nextVocab[word.id]).catch(() => {});
-        }
       }
-    }
-
-    if (firebaseUser) {
-      syncLessonProgressToFirestore(firebaseUser.uid, updatedRecord).catch(() => {});
     }
 
     setWorkspace((prev) => {
@@ -306,10 +281,6 @@ export default function App() {
         averageTestScore: stats.averageTestScore > 0 ? stats.averageTestScore : base.averageTestScore,
         xpPoints: clampXpIncrement(base.xpPoints ?? 0, quizScore >= 70 ? 50 : 15),
       };
-      if (firebaseUser) {
-        syncProfileToFirestore(firebaseUser.uid, nextProfile).catch(() => {});
-        syncLeaderboardToFirestore(firebaseUser.uid, nextProfile).catch(() => {});
-      }
       return {
         ...prev,
         profile: nextProfile,
@@ -329,9 +300,6 @@ export default function App() {
       updatedAtIso: new Date().toISOString(),
     };
     const nextVocab = { ...workspace.vocabProgress, [word.id]: record };
-    if (firebaseUser) {
-      syncVocabProgressToFirestore(firebaseUser.uid, record).catch(() => {});
-    }
     setWorkspace((prev) => ({ ...prev, vocabProgress: nextVocab }));
   };
 
@@ -425,20 +393,18 @@ export default function App() {
             )}
           </nav>
 
-          {/* Zone 3: Sign In / Account & Theme */}
+          {/* Zone 3: Theme Toggle & Active Owner Badge */}
           <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setAuthModalOpen(true)}
-              className={`min-h-[38px] px-3.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-                firebaseUser
-                  ? 'border border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                  : 'border border-slate-200 dark:border-slate-700/80 bg-slate-100/80 dark:bg-slate-800/80 text-slate-800 dark:text-slate-100 hover:bg-slate-200/80 dark:hover:bg-slate-700'
-              }`}
-            >
-              {firebaseUser ? <UserCheck className="w-3.5 h-3.5" /> : <KeyRound className="w-3.5 h-3.5" />}
-              <span>{firebaseUser ? (isAdmin ? 'Owner' : 'Account') : 'Sign In'}</span>
-            </button>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => setOwnerModalOpen(true)}
+                className="min-h-[38px] px-3.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>Owner</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -457,17 +423,6 @@ export default function App() {
           </div>
         </div>
       </header>
-
-      {authBannerError && (
-        <div
-          role="alert"
-          className="max-w-6xl mx-auto w-full px-4 sm:px-8 mt-4"
-        >
-          <div className="rounded-xl bg-red-500/10 border border-red-500/30 px-4 py-3 text-xs font-bold text-red-600 dark:text-red-300">
-            {authBannerError}
-          </div>
-        </div>
-      )}
 
       {/* Main Content */}
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-8 py-6 sm:py-8 pb-24 md:pb-12">
@@ -503,6 +458,7 @@ export default function App() {
                 selectedLessonId={selectedLessonId}
                 onSelectLesson={setSelectedLessonId}
                 onCompleteExam={handleCompleteExam}
+                onCompleteBeginnerLesson={handleCompleteBeginnerLesson}
                 onReviewWord={(word) => handleUpdateWordMastery(word)}
                 onOpenUpgrade={() => setActiveTab('pro')}
                 onOpenAdmin={isAdmin ? () => setActiveTab('admin') : undefined}
@@ -514,11 +470,8 @@ export default function App() {
                 profile={profile}
                 pricing={pricingConfig}
                 providers={providers}
-                isAuthenticated={Boolean(firebaseUser)}
-                isEmailVerified={Boolean(firebaseUser?.emailVerified)}
                 isAdmin={isAdmin}
-                onSignInGoogle={handleSignInGoogle}
-                onOpenProfile={() => setAuthModalOpen(true)}
+                onUpdateLearnerName={(fullName) => handleUpdatePreferences({ fullName })}
                 onOpenAdmin={isAdmin ? () => setActiveTab('admin') : undefined}
                 onEntitlementUpdated={handleEntitlementUpdated}
               />
@@ -526,7 +479,7 @@ export default function App() {
 
             {activeTab === 'admin' && isAdmin && (
               <AdminDashboardView
-                adminEmail={firebaseUser?.email || OWNER_EMAIL}
+                adminEmail="owner@linguamaster.local"
                 onPricingUpdated={(updatedPricing) =>
                   setWorkspace((prev) => ({ ...prev, pricingConfig: updatedPricing }))
                 }
@@ -537,6 +490,21 @@ export default function App() {
           </motion.div>
         </AnimatePresence>
       </main>
+
+      {/* Discreet Footer with Passcode-Protected Owner Studio Access */}
+      <footer className="max-w-6xl w-full mx-auto px-4 sm:px-8 pb-24 md:pb-8 pt-2 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
+        <span className="font-semibold">
+          LinguaMaster · Absolute Beginner English (Pre-A1 to A1)
+        </span>
+        <button
+          type="button"
+          onClick={() => setOwnerModalOpen(true)}
+          className="inline-flex items-center gap-1.5 font-bold hover:text-slate-900 dark:hover:text-white transition-colors"
+        >
+          <ShieldCheck className="w-3.5 h-3.5" />
+          <span>{isAdmin ? 'Owner Studio Unlocked' : 'Owner Studio'}</span>
+        </button>
+      </footer>
 
       {/* Mobile Fixed 3-Section Bottom Navigation */}
       <nav
@@ -569,15 +537,20 @@ export default function App() {
         })}
       </nav>
 
-      <AuthAccountModal
-        open={authModalOpen}
-        firebaseUser={firebaseUser}
+      <OwnerAccessModal
+        open={ownerModalOpen}
         isAdmin={isAdmin}
-        onClose={() => setAuthModalOpen(false)}
-        onSignInGoogle={handleSignInGoogle}
-        onSignOut={handleSignOut}
-        onAuthSessionChanged={() => refreshServerBillingState()}
-        onOpenAdmin={isAdmin ? () => setActiveTab('admin') : undefined}
+        onClose={() => setOwnerModalOpen(false)}
+        onUnlocked={async () => {
+          await refreshServerBillingState();
+          await refreshCatalogLessons();
+        }}
+        onLocked={() => {
+          clearOwnerSessionToken();
+          setIsAdmin(false);
+          if (activeTab === 'admin') setActiveTab('home');
+        }}
+        onOpenAdmin={() => setActiveTab('admin')}
       />
 
       <OfflineIndicator />

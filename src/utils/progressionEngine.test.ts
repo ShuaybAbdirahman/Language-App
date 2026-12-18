@@ -47,7 +47,7 @@ const ownerCatalogSample: CatalogLessonRecord[] = [
     grammarTopic: 'Present Perfect',
     grammarSummary: 'Use Present Perfect to connect past work to the present.',
     exampleSentence: 'I have finished the daily report and sent the email.',
-    somaliTranslation: 'Waxaan dhammeeyay warbixinta maalinlaha ah waxaana diray iimaylka.',
+    somaliTranslation: 'Action completed earlier today with a result now.',
     active: true,
     updatedAtIso: '2026-01-01T00:00:00.000Z',
   },

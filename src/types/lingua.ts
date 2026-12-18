@@ -176,6 +176,91 @@ export interface LessonModule {
   examQuestions: QuizQuestion[];
 }
 
+export type SpecialEnglishSound = 'P' | 'V' | 'Z' | 'SH' | 'CH' | 'TH' | 'PH';
+
+export type BeginnerStepColorTheme =
+  | 'indigo'
+  | 'emerald'
+  | 'amber'
+  | 'rose'
+  | 'sky'
+  | 'purple'
+  | 'cyan'
+  | 'orange'
+  | 'pink'
+  | 'teal';
+
+export interface ZeroToA1LearnItem {
+  en: string;
+  meaning: string;
+  pronunciation: string;
+  cue_icon?: string;
+  special_sounds?: SpecialEnglishSound[];
+  example_en: string;
+  example_cue: string;
+  audio_text: string;
+}
+
+export interface ZeroToA1ListenItem {
+  id: string;
+  audio_text: string;
+  hint: string;
+}
+
+export interface ZeroToA1QuizQuestion {
+  id: string;
+  type: 'multiple_choice' | 'fill_blank' | 'match_pairs';
+  question: string;
+  options?: string[];
+  pairs?: { en: string; meaning: string }[];
+  answer: string;
+}
+
+export interface ZeroToA1ReviewPrompt {
+  instruction: string;
+  en: string;
+  cue: string;
+  pronunciation: string;
+  audio_text: string;
+}
+
+export interface ZeroToA1LessonDraft {
+  id: string;
+  stepNumber: number;
+  lessonCode: string;
+  cefr: 'Pre-A1' | 'A1';
+  durationMinutes: number;
+  title: string;
+  subtitle: string;
+  intro: string;
+  icon: string;
+  sound_focus: SpecialEnglishSound[];
+  learn: ZeroToA1LearnItem[];
+  listen: ZeroToA1ListenItem[];
+  quiz: ZeroToA1QuizQuestion[];
+  review_prompt: ZeroToA1ReviewPrompt;
+}
+
+export interface ZeroToA1Lesson extends ZeroToA1LessonDraft {
+  order: number;
+  is_locked: boolean;
+  pass_score_percent: 80;
+  unlock_condition: string;
+  xp_reward: number;
+}
+
+export interface ZeroToA1StepMeta {
+  stepNumber: number;
+  order: number;
+  is_locked: boolean;
+  pass_score_percent: 80;
+  unlock_condition: string;
+  xp_reward: number;
+  title: string;
+  summary: string;
+  colorTheme: BeginnerStepColorTheme;
+}
+
 export interface LessonProgressRecord {
   lessonId: string;
   language: TargetLanguage;
@@ -492,10 +577,18 @@ export interface CatalogLessonRecord {
   updatedAtIso: string;
 }
 
+export interface EvcHumanChallengeResponse {
+  challengeId: string;
+  question: string;
+  issuedAtMs: number;
+  challengeToken: string;
+}
+
 export interface EvcCheckoutIntentResponse {
   intentId: string;
   intentToken: string;
-  plan: 'monthly' | 'annual';
+  paymentTag: string;
+  plan: 'monthly';
   amountUsd: number;
   senderPhone: string;
   maskedMerchantPhone: string;
@@ -505,7 +598,9 @@ export interface EvcCheckoutIntentResponse {
 export interface EvcCheckoutRevealResponse {
   intentId: string;
   merchantNumber: string;
+  merchantLocalNumber: string;
   ussdCode: string;
+  paymentTag: string;
   nonce: string;
   amountUsd: number;
   expiresAtMs: number;
@@ -520,8 +615,11 @@ export interface EvcPaymentRequest {
   amountUsd: number;
   senderPhone: string;
   transactionRef: string;
+  paymentTag?: string;
   merchantNumber: string;
   status: 'pending' | 'approved' | 'rejected';
+  riskLevel?: 'trusted' | 'review' | 'flagged';
+  priorRejections?: number;
   note?: string;
   createdAtIso: string;
   updatedAtIso: string;

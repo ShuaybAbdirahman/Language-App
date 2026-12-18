@@ -1,6 +1,6 @@
 {
   "name": "LinguaMaster",
-  "description": "English Mastery platform for everyone with adaptive CEFR placement, live AI speaking partner, 1-on-1 human conversation rooms, structured roadmaps, and real-world study tips.",
+  "description": "Simple, fast English learning for everyone with Free Beginner lessons, word pronunciations, easy grammar, daily sentences, interactive exercises, and LinguaMaster Pro.",
   "requestFramePermissions": ["microphone"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

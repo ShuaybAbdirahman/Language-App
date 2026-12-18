@@ -13,7 +13,7 @@ import type {
 
 export const DEFAULT_PRICING_CONFIG: PlatformPricingConfig = {
   configId: 'pricing',
-  monthlyPriceUsd: 5.0,
+  monthlyPriceUsd: 3.0,
   annualPriceUsd: 50.0,
   lifetimePriceUsd: 120.0,
   freeDailyAiLimit: 10,

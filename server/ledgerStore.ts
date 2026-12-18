@@ -15,18 +15,34 @@ import type {
   SubscriptionTier,
   TransactionRecord,
 } from '../src/types/lingua';
+import {
+  OFFICIAL_EVC_MERCHANT_E164,
+  OFFICIAL_WHATSAPP_SUPPORT_E164,
+} from '../src/utils/checkoutSecurity';
 import { DEFAULT_PRICING_CONFIG } from '../src/utils/subscriptionEngine';
+import {
+  hydrateLedgerFromSupabase,
+  isSupabaseConfigured,
+  syncLedgerToSupabase,
+} from './supabaseStore';
 
-export const EVC_MERCHANT_NUMBER = (process.env.EVC_MERCHANT_PHONE || '252611560480').replace(/[^0-9]/g, '');
+export const EVC_MERCHANT_NUMBER = (
+  process.env.EVC_MERCHANT_PHONE || OFFICIAL_EVC_MERCHANT_E164
+).replace(/[^0-9]/g, '');
+
+export const WHATSAPP_SUPPORT_NUMBER = (
+  process.env.WHATSAPP_SUPPORT_PHONE || OFFICIAL_WHATSAPP_SUPPORT_E164
+).replace(/[^0-9]/g, '');
 
 export interface EvcCheckoutIntent {
   intentId: string;
   userId: string;
   userEmail: string;
   ipHash?: string;
-  plan: 'monthly' | 'annual';
+  plan: 'monthly';
   amountUsd: number;
   senderPhone: string;
+  paymentTag: string;
   maskedMerchantPhone: string;
   revealedAtIso?: string;
   revealCount?: number;
@@ -36,6 +52,12 @@ export interface EvcCheckoutIntent {
   consumedAtIso?: string;
   expiresAtMs: number;
   createdAtIso: string;
+}
+
+export interface EvcStrikeRecord {
+  count: number;
+  lastStrikeMs: number;
+  lockedUntilMs: number;
 }
 
 export interface UserEntitlement {
@@ -62,6 +84,7 @@ export interface PlatformLedgerState {
   transactions: TransactionRecord[];
   evcRequests: EvcPaymentRequest[];
   evcIntents: Record<string, EvcCheckoutIntent>;
+  evcStrikes: Record<string, EvcStrikeRecord>;
   catalogLessons: CatalogLessonRecord[];
   aiUsageLogs: AiUsageLogEntry[];
   dailyQuota: Record<string, number>;
@@ -69,6 +92,11 @@ export interface PlatformLedgerState {
   certificates: Record<string, CertificateRecord>;
   knownUserIds: string[];
   admins: Record<string, AdminUserRecord>;
+  ownerPasscodeHash?: string;
+  learnerProgress?: Record<
+    string,
+    Record<string, { completed: boolean; quizScore: number; updatedAtIso: string }>
+  >;
 }
 
 const DATA_DIR = path.resolve(process.cwd(), '.data');
@@ -81,6 +109,7 @@ function createInitialLedger(): PlatformLedgerState {
     transactions: [],
     evcRequests: [],
     evcIntents: {},
+    evcStrikes: {},
     catalogLessons: [],
     aiUsageLogs: [],
     dailyQuota: {},
@@ -88,6 +117,7 @@ function createInitialLedger(): PlatformLedgerState {
     certificates: {},
     knownUserIds: [],
     admins: {},
+    learnerProgress: {},
   };
 }
 
@@ -103,8 +133,10 @@ export function loadLedger(): PlatformLedgerState {
         ...DEFAULT_PRICING_CONFIG,
         ...(parsed.pricing ?? {}),
       };
-      // Migrate legacy initial defaults (9.99 / 79.99 / 199.99) cleanly to updated $5 / $50 pricing
-      if (mergedPricing.monthlyPriceUsd === 9.99) mergedPricing.monthlyPriceUsd = 5.0;
+      // Migrate previous pricing defaults cleanly to single $3.00/mo plan
+      if (mergedPricing.monthlyPriceUsd === 9.99 || mergedPricing.monthlyPriceUsd === 5.0) {
+        mergedPricing.monthlyPriceUsd = 3.0;
+      }
       if (mergedPricing.annualPriceUsd === 79.99) mergedPricing.annualPriceUsd = 50.0;
       if (mergedPricing.lifetimePriceUsd === 199.99) mergedPricing.lifetimePriceUsd = 120.0;
 
@@ -114,7 +146,12 @@ export function loadLedger(): PlatformLedgerState {
         pricing: mergedPricing,
         evcRequests: Array.isArray(parsed.evcRequests) ? parsed.evcRequests : [],
         evcIntents: parsed.evcIntents && typeof parsed.evcIntents === 'object' ? parsed.evcIntents : {},
+        evcStrikes: parsed.evcStrikes && typeof parsed.evcStrikes === 'object' ? parsed.evcStrikes : {},
         catalogLessons: Array.isArray(parsed.catalogLessons) ? parsed.catalogLessons : [],
+        learnerProgress:
+          parsed.learnerProgress && typeof parsed.learnerProgress === 'object'
+            ? parsed.learnerProgress
+            : {},
       };
       return memoryLedger;
     }
@@ -123,6 +160,55 @@ export function loadLedger(): PlatformLedgerState {
   }
   memoryLedger = createInitialLedger();
   return memoryLedger;
+}
+
+let syncTimer: NodeJS.Timeout | null = null;
+let syncInFlight = false;
+let syncQueued = false;
+
+async function flushSupabaseSync(): Promise<void> {
+  if (!isSupabaseConfigured()) return;
+  if (syncInFlight) {
+    syncQueued = true;
+    return;
+  }
+  syncInFlight = true;
+  try {
+    const snapshot = loadLedger();
+    await syncLedgerToSupabase(snapshot);
+  } finally {
+    syncInFlight = false;
+    if (syncQueued) {
+      syncQueued = false;
+      void flushSupabaseSync();
+    }
+  }
+}
+
+function scheduleSupabaseSync(): void {
+  if (!isSupabaseConfigured()) return;
+  if (syncTimer) clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => {
+    syncTimer = null;
+    void flushSupabaseSync();
+  }, 150);
+}
+
+export async function initializeLedgerStore(): Promise<void> {
+  const local = loadLedger();
+  if (!isSupabaseConfigured()) return;
+  const hydrated = await hydrateLedgerFromSupabase(local);
+  if (hydrated) {
+    memoryLedger = hydrated;
+    try {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+      const tmpPath = `${LEDGER_PATH}.${crypto.randomUUID()}.tmp`;
+      fs.writeFileSync(tmpPath, JSON.stringify(hydrated, null, 2), 'utf8');
+      fs.renameSync(tmpPath, LEDGER_PATH);
+    } catch {
+      // ignore disk write warning when Supabase is active
+    }
+  }
 }
 
 export function saveLedger(state: PlatformLedgerState): void {
@@ -134,6 +220,63 @@ export function saveLedger(state: PlatformLedgerState): void {
     fs.renameSync(tmpPath, LEDGER_PATH);
   } catch (err) {
     console.error('Failed to persist platform-ledger.json:', err);
+  }
+  scheduleSupabaseSync();
+}
+
+export function getActiveLockoutRemainingMs(
+  ledger: PlatformLedgerState,
+  keys: string[],
+  now = Date.now()
+): number {
+  let maxRemaining = 0;
+  for (const key of keys) {
+    if (!key) continue;
+    const rec = ledger.evcStrikes[key];
+    if (rec && rec.lockedUntilMs > now) {
+      maxRemaining = Math.max(maxRemaining, rec.lockedUntilMs - now);
+    }
+  }
+  return maxRemaining;
+}
+
+export function getStrikeCount(ledger: PlatformLedgerState, keys: string[], now = Date.now()): number {
+  let total = 0;
+  for (const key of keys) {
+    if (!key) continue;
+    const rec = ledger.evcStrikes[key];
+    if (rec && now - rec.lastStrikeMs < 7 * 24 * 3600_000) {
+      total = Math.max(total, rec.count);
+    }
+  }
+  return total;
+}
+
+export function recordSecurityStrike(
+  ledger: PlatformLedgerState,
+  keys: string[],
+  strikeThreshold = 2,
+  lockDurationMs = 24 * 3600_000
+): void {
+  const now = Date.now();
+  for (const key of keys) {
+    if (!key) continue;
+    const prev = ledger.evcStrikes[key];
+    const recentCount = prev && now - prev.lastStrikeMs < 24 * 3600_000 ? prev.count : 0;
+    const nextCount = recentCount + 1;
+    ledger.evcStrikes[key] = {
+      count: nextCount,
+      lastStrikeMs: now,
+      lockedUntilMs: nextCount >= strikeThreshold ? now + lockDurationMs : prev?.lockedUntilMs ?? 0,
+    };
+  }
+}
+
+export function clearSecurityStrikes(ledger: PlatformLedgerState, keys: string[]): void {
+  for (const key of keys) {
+    if (key && ledger.evcStrikes[key]) {
+      delete ledger.evcStrikes[key];
+    }
   }
 }
 
@@ -235,3 +378,52 @@ export function isAuthorizedServerAdmin(uid: string, isSuperAdmin: boolean): boo
   const rec = ledger.admins[uid];
   return Boolean(rec && rec.active);
 }
+
+export function hashOwnerPasscode(passcode: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(passcode, salt, 64).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+export function verifyOwnerPasscode(passcode: string, storedHash: string): boolean {
+  const [salt, expectedHex] = storedHash.split(':');
+  if (!salt || !expectedHex) return false;
+  try {
+    const derived = crypto.scryptSync(passcode, salt, 64);
+    const expected = Buffer.from(expectedHex, 'hex');
+    if (derived.length !== expected.length) return false;
+    return crypto.timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
+}
+
+export function getLearnerBeginnerProgress(
+  uid: string
+): Record<string, { completed: boolean; quizScore: number; updatedAtIso: string }> {
+  const ledger = loadLedger();
+  return ledger.learnerProgress?.[uid] ?? {};
+}
+
+export function saveLearnerBeginnerProgress(
+  uid: string,
+  lessonId: string,
+  quizScore: number
+): { completed: boolean; quizScore: number; updatedAtIso: string } {
+  const ledger = loadLedger();
+  if (!ledger.learnerProgress) ledger.learnerProgress = {};
+  if (!ledger.learnerProgress[uid]) ledger.learnerProgress[uid] = {};
+  const prev = ledger.learnerProgress[uid][lessonId];
+  const clampedScore = Math.max(0, Math.min(100, Math.round(quizScore)));
+  const bestScore = Math.max(clampedScore, prev?.quizScore ?? 0);
+  const completed = bestScore >= 80 || Boolean(prev?.completed);
+  const record = {
+    completed,
+    quizScore: bestScore,
+    updatedAtIso: new Date().toISOString(),
+  };
+  ledger.learnerProgress[uid][lessonId] = record;
+  saveLedger(ledger);
+  return record;
+}
+

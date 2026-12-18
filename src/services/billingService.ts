@@ -5,6 +5,7 @@ import type {
   CertificateRecord,
   EvcCheckoutIntentResponse,
   EvcCheckoutRevealResponse,
+  EvcHumanChallengeResponse,
   EvcPaymentRequest,
   PaymentProvider,
   PlatformPricingConfig,
@@ -15,12 +16,12 @@ import type {
   TransactionRecord,
 } from '../types/lingua';
 import type { RevenueAnalyticsSummary } from '../utils/subscriptionEngine';
-import { getAuthIdToken } from './firebase';
 
 export interface BillingConfigResponse {
   pricing: PlatformPricingConfig;
   providers: ProviderAvailability;
   evcMaskedMerchantNumber: string;
+  whatsappSupportPhone: string;
   caller: {
     authenticated: boolean;
     isAdmin: boolean;
@@ -33,11 +34,18 @@ export interface BillingConfigResponse {
   };
 }
 
+export interface OwnerAuthStatusResponse {
+  envConfigured: boolean;
+  claimed: boolean;
+  readyForLogin: boolean;
+}
+
 export interface AdminOverviewResponse {
   analytics: RevenueAnalyticsSummary;
   pricing: PlatformPricingConfig;
   providers: ProviderAvailability;
   evcMerchantNumber?: string;
+  whatsappSupportPhone?: string;
   totalRegisteredUsers: number;
   activeProSubscribers: number;
   freeUsersCount: number;
@@ -58,11 +66,106 @@ export interface AdminOverviewResponse {
   certificates: CertificateRecord[];
 }
 
+// Keep verified session tokens strictly in JS memory (never localStorage)
+let inMemoryLearnerId = '';
+let inMemoryLearnerToken = '';
+let inMemoryOwnerToken = '';
+let pendingLearnerSessionPromise: Promise<void> | null = null;
+
+export function setClientLearnerId(learnerId: string): void {
+  const clean = learnerId.trim();
+  if (!clean) return;
+  if (clean !== inMemoryLearnerId) {
+    inMemoryLearnerId = clean;
+    inMemoryLearnerToken = '';
+    pendingLearnerSessionPromise = null;
+  }
+}
+
+export function setOwnerSessionToken(token: string): void {
+  inMemoryOwnerToken = token.trim();
+}
+
+export function clearOwnerSessionToken(): void {
+  inMemoryOwnerToken = '';
+}
+
+export function hasOwnerSessionToken(): boolean {
+  return Boolean(inMemoryOwnerToken);
+}
+
+async function ensureLearnerSession(): Promise<void> {
+  if (!inMemoryLearnerId || inMemoryLearnerToken) return;
+  if (!pendingLearnerSessionPromise) {
+    pendingLearnerSessionPromise = (async () => {
+      try {
+        const res = await fetch(
+          `/api/billing/session?learnerId=${encodeURIComponent(inMemoryLearnerId)}`
+        );
+        if (!res.ok) return;
+        const data = (await res.json()) as { learnerId?: string; learnerToken?: string };
+        if (data.learnerId && data.learnerToken) {
+          inMemoryLearnerId = data.learnerId;
+          inMemoryLearnerToken = data.learnerToken;
+        }
+      } catch {
+        // Offline / retry later
+      } finally {
+        pendingLearnerSessionPromise = null;
+      }
+    })();
+  }
+  await pendingLearnerSessionPromise;
+}
+
 async function getBearerHeaders(): Promise<Record<string, string>> {
-  const token = await getAuthIdToken();
-  return token
-    ? { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }
-    : { 'Content-Type': 'application/json' };
+  await ensureLearnerSession();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (inMemoryLearnerId && inMemoryLearnerToken) {
+    headers['x-learner-id'] = inMemoryLearnerId;
+    headers['x-learner-token'] = inMemoryLearnerToken;
+  }
+  if (inMemoryOwnerToken) {
+    headers.Authorization = `Bearer ${inMemoryOwnerToken}`;
+  }
+  return headers;
+}
+
+export async function fetchOwnerAuthStatus(): Promise<OwnerAuthStatusResponse> {
+  const res = await fetch('/api/admin/auth/status');
+  const data = (await res.json()) as OwnerAuthStatusResponse & { error?: string };
+  if (!res.ok) throw new Error(data.error || 'Could not load Owner Studio status.');
+  return data;
+}
+
+export async function claimOwnerPasscode(passcode: string): Promise<string> {
+  const res = await fetch('/api/admin/auth/claim', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ passcode }),
+  });
+  const data = (await res.json()) as { ownerToken?: string; error?: string };
+  if (!res.ok || !data.ownerToken) {
+    throw new Error(data.error || 'Could not initialize Owner passcode.');
+  }
+  inMemoryOwnerToken = data.ownerToken;
+  return data.ownerToken;
+}
+
+export async function loginOwnerPasscode(passcode: string): Promise<string> {
+  const res = await fetch('/api/admin/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ passcode }),
+  });
+  const data = (await res.json()) as { ownerToken?: string; error?: string };
+  if (!res.ok || !data.ownerToken) {
+    throw new Error(data.error || 'Incorrect Owner passcode.');
+  }
+  inMemoryOwnerToken = data.ownerToken;
+  return data.ownerToken;
 }
 
 export async function fetchBillingConfig(): Promise<BillingConfigResponse> {
@@ -74,14 +177,29 @@ export async function fetchBillingConfig(): Promise<BillingConfigResponse> {
   return data;
 }
 
+export async function fetchEvcHumanChallenge(): Promise<EvcHumanChallengeResponse> {
+  const res = await fetch('/api/billing/challenge', {
+    headers: await getBearerHeaders(),
+  });
+  const data = (await res.json()) as EvcHumanChallengeResponse & { error?: string };
+  if (!res.ok || !data.challengeId || !data.challengeToken) {
+    throw new Error(data.error || 'Could not load security check.');
+  }
+  return data;
+}
+
 export async function createEvcCheckoutIntent(params: {
-  plan: 'monthly' | 'annual';
   senderPhone: string;
+  challengeId: string;
+  challengeAnswer: number;
+  issuedAtMs: number;
+  challengeToken: string;
+  companyWebsite?: string;
 }): Promise<EvcCheckoutIntentResponse> {
   const res = await fetch('/api/billing/evc-intent', {
     method: 'POST',
     headers: await getBearerHeaders(),
-    body: JSON.stringify(params),
+    body: JSON.stringify({ plan: 'monthly', ...params }),
   });
   const data = (await res.json()) as EvcCheckoutIntentResponse & { error?: string };
   if (!res.ok || !data.intentId || !data.intentToken) {
@@ -112,6 +230,7 @@ export async function submitEvcPaymentRequest(params: {
   intentToken: string;
   nonce: string;
   transactionRef: string;
+  confirmedExactAmount: boolean;
   userName?: string;
 }): Promise<{ request: EvcPaymentRequest; message: string }> {
   const res = await fetch('/api/billing/evc-submit', {
@@ -169,6 +288,38 @@ export async function fetchPublicCatalogLessons(): Promise<CatalogLessonRecord[]
     return Array.isArray(data.lessons) ? data.lessons : [];
   } catch {
     return [];
+  }
+}
+
+export async function fetchBeginnerProgressFromServer(): Promise<
+  Record<string, { completed: boolean; quizScore: number; updatedAtIso: string }>
+> {
+  try {
+    const res = await fetch('/api/progress/beginner', {
+      headers: await getBearerHeaders(),
+    });
+    if (!res.ok) return {};
+    const data = (await res.json()) as {
+      progress?: Record<string, { completed: boolean; quizScore: number; updatedAtIso: string }>;
+    };
+    return data.progress && typeof data.progress === 'object' ? data.progress : {};
+  } catch {
+    return {};
+  }
+}
+
+export async function saveBeginnerProgressToServer(
+  lessonId: string,
+  quizScore: number
+): Promise<void> {
+  try {
+    await fetch('/api/progress/beginner', {
+      method: 'POST',
+      headers: await getBearerHeaders(),
+      body: JSON.stringify({ lessonId, quizScore }),
+    });
+  } catch {
+    // Non-fatal fallback when offline; localStorage preserves progress
   }
 }
 

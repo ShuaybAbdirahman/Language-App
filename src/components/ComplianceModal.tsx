@@ -61,13 +61,13 @@ export const ComplianceModal: React.FC<ComplianceModalProps> = ({
         {mode === 'privacy' && (
           <div className="space-y-3 text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
             <p>
-              <strong>1. Data We Collect:</strong> LinguaMaster stores your student name, learning levels, quiz scores, vocabulary mastery, study calendar, and AI conversation practice solely to power your personalized learning journey.
+              <strong>1. Data We Collect:</strong> LinguaMaster stores your student name, learning levels, quiz scores, vocabulary progress, and study preferences strictly to save your English progress across sessions.
             </p>
             <p>
-              <strong>2. PII Isolation:</strong> Your email address is never displayed publicly on community forums, leaderboards, Language Rooms, or QR certificate verification pages.
+              <strong>2. PII Isolation:</strong> Your email address is never displayed publicly on community pages, leaderboards, conversation rooms, or certificate verification pages.
             </p>
             <p>
-              <strong>3. Control &amp; Portability:</strong> You may export a full JSON archive of your study data or permanently delete your account and cloud records at any time from Profile &amp; Settings.
+              <strong>3. Control &amp; Portability:</strong> You may export a full JSON archive of your study data or permanently delete your account and cloud records at any time from Account Settings.
             </p>
           </div>
         )}
@@ -75,13 +75,13 @@ export const ComplianceModal: React.FC<ComplianceModalProps> = ({
         {mode === 'terms' && (
           <div className="space-y-3 text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
             <p>
-              <strong>1. Educational Platform &amp; Credentials:</strong> Digital CEFR certificates issued by LinguaMaster Online Academy verify completion of platform assessments and are not accredited university degrees.
+              <strong>1. Educational Platform &amp; Credentials:</strong> Digital CEFR certificates issued by LinguaMaster Online Academy verify completion of platform lessons and quizzes and are not accredited university degrees.
             </p>
             <p>
-              <strong>2. Pro Subscriptions &amp; Fair Use:</strong> Pro access activates strictly after backend transaction verification via Apple IAP, Google Play, Stripe, RevenueCat, or WaafiPay Somali Mobile Money. AI tutoring includes generous daily fair-use thresholds configured to ensure reliable service.
+              <strong>2. Pro Subscriptions &amp; Verification:</strong> Pro access activates strictly after backend payment verification via verified EVC Plus or supported billing providers.
             </p>
             <p>
-              <strong>3. Community Conduct:</strong> Harassment, spam, or abusive messages in Community Forums or Live Language Rooms may be reported, hidden, and result in moderation removal.
+              <strong>3. Community Conduct:</strong> Harassment, spam, or abusive messages in Conversation Rooms may be reported, hidden, and result in moderation removal.
             </p>
           </div>
         )}

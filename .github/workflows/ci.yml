@@ -71,7 +71,7 @@ jobs:
             const target = process.env.SITE_URL;
             const htmlPath = 'dist/index.html';
             const html = fs.readFileSync(htmlPath, 'utf8')
-              .replaceAll('https://ais-pre-efgdlaklqmpvppctwh63kt-475999496919.europe-west3.run.app', target);
+              .replaceAll('https://ais-pre-2mxymef7cudhhn7nwmobmd-93098090196.europe-west2.run.app', target);
             fs.writeFileSync(htmlPath, html);
             fs.copyFileSync(htmlPath, 'dist/404.html');
           "

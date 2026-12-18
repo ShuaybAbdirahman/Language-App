@@ -12,9 +12,8 @@ import {
   getRemainingDailyAiTurns,
 } from './subscriptionEngine';
 
-test('Default pricing is $5.00 monthly and $50.00 yearly', () => {
-  assert.equal(DEFAULT_PRICING_CONFIG.monthlyPriceUsd, 5);
-  assert.equal(DEFAULT_PRICING_CONFIG.annualPriceUsd, 50);
+test('Default pricing is $3.00 monthly Pro', () => {
+  assert.equal(DEFAULT_PRICING_CONFIG.monthlyPriceUsd, 3);
 });
 
 test('Free vs Pro access gating allows A1 free and reserves A2-C2 & Pro rooms/voice for Pro', () => {
